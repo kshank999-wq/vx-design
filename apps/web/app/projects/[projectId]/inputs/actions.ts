@@ -56,18 +56,21 @@ async function storeReference(supabase: Supa, projectId: string, name: string, m
 }
 
 const PACKAGE_FILE = /\.(pdf|docx|txt|md|step|stp|stl|igs|iges|wrl|x_t|x_b)$/i;
-const ARCHIVE = /\.(zip|7z)$/i;
+/** Compressed files that are unpacked: zip, 7-Zip, RAR, tar and compressed tars, gzip, bzip2, xz. */
+const ARCHIVE = /\.(zip|7z|rar|tar|gz|tgz|bz2|tbz2?|xz|txz)$/i;
 const JUNK = /(^|\/)(__MACOSX\/|\.DS_Store$|Thumbs\.db$|desktop\.ini$|\._)/i;
 const MIME: Record<string, string> = { pdf: "application/pdf", step: "application/step", stp: "application/step", stl: "model/stl", txt: "text/plain", md: "text/markdown",
   docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" };
 
 type Entry = { name: string; bytes: Uint8Array };
 /** The files in a 7-Zip archive (manufacturers ship large STEP models this way). */
-async function un7z(bytes: Uint8Array): Promise<Record<string, Uint8Array>> {
+async function un7z(bytes: Uint8Array, name = "a.7z"): Promise<Record<string, Uint8Array>> {
   const SevenZip = (await import("7z-wasm")).default;
   const sz = await SevenZip({ print: () => {}, printErr: () => {} });
-  sz.FS.mkdir("/w"); sz.FS.writeFile("/w/a.7z", bytes);
-  sz.callMain(["x", "/w/a.7z", "-o/w/out", "-y"]);
+  // 7-Zip reads every format here (7z, RAR, tar, gzip, bzip2, xz); keeping the extension helps it pick the format.
+  const file = `/w/a.${(name.split(".").pop() ?? "7z").toLowerCase()}`;
+  sz.FS.mkdir("/w"); sz.FS.writeFile(file, bytes);
+  sz.callMain(["x", file, "-o/w/out", "-y"]);
   const out: Record<string, Uint8Array> = {};
   const walk = (d: string) => {
     for (const x of sz.FS.readdir(d)) {
@@ -80,13 +83,13 @@ async function un7z(bytes: Uint8Array): Promise<Record<string, Uint8Array>> {
   return out;
 }
 
-/** Datasheets and models in an archive, opening archives inside it (two levels: vendors nest their STEP ZIP). */
+/** Datasheets and models in an archive, opening archives inside it (three levels: vendors nest their STEP ZIP, and a .tar.gz is a tar inside gzip). */
 async function openArchive(name: string, bytes: Uint8Array, depth = 0): Promise<{ files: Entry[]; problems: string[] }> {
   const { unzipSync } = await import("fflate");
   const files: Entry[] = [], problems: string[] = [];
   let entries: Record<string, Uint8Array>;
   try {
-    if (/\.7z$/i.test(name)) entries = await un7z(bytes);
+    if (!/\.zip$/i.test(name)) entries = await un7z(bytes, name);
     else {
       let total = 0;
       entries = unzipSync(bytes, { filter: (f) => { total += f.originalSize; return total < 600_000_000 && !f.name.endsWith("/") && !JUNK.test(f.name) && (PACKAGE_FILE.test(f.name) || ARCHIVE.test(f.name)); } });
@@ -97,8 +100,10 @@ async function openArchive(name: string, bytes: Uint8Array, depth = 0): Promise<
     const utf = Buffer.from(raw, "latin1").toString("utf8");
     const n = /[\u0080-\u00ff]/.test(raw) && !utf.includes("\ufffd") ? utf : raw;
     if (JUNK.test(n)) continue;
-    if (ARCHIVE.test(n)) {
-      if (depth < 2) { const r = await openArchive(n, b, depth + 1); files.push(...r.files); problems.push(...r.problems); }
+    // gzip, bzip2 and xz hold one file and often not its name: a tar inside one is recognised by its contents.
+    const isTar = b.length > 262 && String.fromCharCode(...b.subarray(257, 262)) === "ustar";
+    if (ARCHIVE.test(n) || isTar) {
+      if (depth < 3) { const r = await openArchive(isTar && !ARCHIVE.test(n) ? `${n}.tar` : n, b, depth + 1); files.push(...r.files); problems.push(...r.problems); }
       continue;
     }
     if (PACKAGE_FILE.test(n)) files.push({ name: n.split("/").pop()!, bytes: b });
@@ -112,7 +117,7 @@ async function openArchive(name: string, bytes: Uint8Array, depth = 0): Promise<
  * matched to the part its own package describes. A model too large to store as it is (over 45 MB) is stored compressed.
  */
 async function expandPackage(supabase: Supa, projectId: string, zipName: string, bytes: Uint8Array): Promise<{ added: number; duplicates: number; skipped: number; problems: string[] }> {
-  const pkg = zipName.replace(/\.zip$/i, "");
+  const pkg = zipName.replace(/(\.tar)?\.(zip|7z|rar|tar|gz|tgz|bz2|tbz2?|xz|txz)$/i, "");
   const { files, problems } = await openArchive(zipName, bytes);
   const { zipSync } = await import("fflate");
   const seen = new Set<string>();
@@ -160,9 +165,10 @@ export async function addPartPackage(projectId: string, ref: string, name: strin
 export async function readPackagesAsParts(projectId: string) {
   const { supabase } = await requireUser();
   const { data: zips } = await supabase.from("project_references").select("id, filename, storage_path").eq("project_id", projectId)
-    .is("part_id", null).in("kind", ["other", "datasheet", "prior_design"]).ilike("filename", "%.zip");
+    .is("part_id", null).in("kind", ["other", "datasheet", "prior_design", "mockup", "drawing", "model_3d"]);
+  const archives = (zips ?? []).filter((z) => ARCHIVE.test(z.filename));
   const lines: string[] = [];
-  for (const z of zips ?? []) {
+  for (const z of archives) {
     const { data } = await supabase.storage.from("project-files").download(z.storage_path);
     if (!data) { lines.push(`${z.filename}: could not be read`); continue; }
     const r = await expandPackage(supabase, projectId, z.filename, new Uint8Array(await data.arrayBuffer()));

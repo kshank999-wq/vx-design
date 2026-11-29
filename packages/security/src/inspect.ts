@@ -4,7 +4,7 @@
  * archive tricks (path traversal, symlinks, encryption, zip bombs) and active content in SVG/HTML. It does not look
  * for viruses; that is the scanner's job (clamd.ts).
  */
-export type Detected = "pdf" | "zip" | "docx" | "xlsx" | "png" | "jpeg" | "gif" | "webp" | "step" | "stl" | "gzip" | "svg" | "html"
+export type Detected = "pdf" | "zip" | "7z" | "rar" | "tar" | "bzip2" | "xz" | "docx" | "xlsx" | "png" | "jpeg" | "gif" | "webp" | "step" | "stl" | "gzip" | "svg" | "html"
   | "executable" | "script" | "text" | "binary";
 
 export interface ZipInfo { entries: number; uncompressed: number; compressed: number; zip64: boolean; names: string[] }
@@ -42,6 +42,11 @@ export function detect(b: Uint8Array): Detected {
   if (at(b, "GIF87a") || at(b, "GIF89a")) return "gif";
   if (at(b, "RIFF") && at(b, "WEBP", 8)) return "webp";
   if (b[0] === 0x1f && b[1] === 0x8b) return "gzip";
+  if (b[0] === 0x37 && b[1] === 0x7a && b[2] === 0xbc && b[3] === 0xaf && b[4] === 0x27 && b[5] === 0x1c) return "7z";
+  if (at(b, "Rar!\x1a\x07")) return "rar";
+  if (at(b, "BZh")) return "bzip2";
+  if (b[0] === 0xfd && at(b, "7zXZ", 1) && b[5] === 0x00) return "xz";
+  if (b.length > 262 && at(b, "ustar", 257)) return "tar";
   if (at(b, "MZ") || at(b, "\x7fELF") || [0xfeedface, 0xfeedfacf, 0xcefaedfe, 0xcffaedfe, 0xcafebabe].includes(u32(b, 0) >>> 0)
       || (b[0] === 0xca && b[1] === 0xfe && b[2] === 0xba && b[3] === 0xbe)) return "executable";
   if (b.length >= 84 && 84 + 50 * (u32(b, 80) >>> 0) === b.length) return "stl";   // binary STL: header, count, 50 bytes a triangle
@@ -125,7 +130,7 @@ export function inspectZip(b: Uint8Array, limits = DEFAULT_ZIP): { info: ZipInfo
 
 const EXT_KIND: Record<string, Detected[]> = {
   pdf: ["pdf"], zip: ["zip"], docx: ["zip"], xlsx: ["zip"], png: ["png"], jpg: ["jpeg"], jpeg: ["jpeg"], gif: ["gif"], webp: ["webp"],
-  step: ["step"], stp: ["step"], stl: ["stl"], svg: ["svg"], html: ["html"], htm: ["html"], gz: ["gzip"], tgz: ["gzip"],
+  step: ["step"], stp: ["step"], stl: ["stl"], svg: ["svg"], html: ["html"], htm: ["html"], gz: ["gzip"], tgz: ["gzip"], "7z": ["7z"], rar: ["rar"], tar: ["tar"], bz2: ["bzip2"], tbz2: ["bzip2"], xz: ["xz"], txz: ["xz"],
 };
 
 export function inspectUpload(name: string, b: Uint8Array, policy: UploadPolicy): Inspection {

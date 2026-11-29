@@ -216,3 +216,10 @@ Every design step also receives all your parts and files, so it never asks for a
 
 **Printing the to-do list:** press **🖨 Print checklist** on the To do page. The printout is headed with the project, the plan
 in use and the date, and each item has a tick box plus "Assigned to" and "Done on" lines, so you can hand items out.
+
+## Compressed files (ZIP, 7-Zip, RAR, tar, .tar.gz and more)
+Drop compressed files anywhere on **Inputs** (except Prior work, where a ZIP is a design export from another tool): ZIP,
+7-Zip (.7z), RAR, tar, and compressed tars or files (.tar.gz/.tgz, .gz, .bz2, .xz). VX Design unpacks them, including
+archives inside archives (manufacturers often put the STEP ZIP inside the download), keeps the datasheets and 3D models,
+reads the datasheets and records each part with its files, the way it does for single files. Other files inside (images,
+programs, installers) are left out.

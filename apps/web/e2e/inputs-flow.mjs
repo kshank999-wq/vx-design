@@ -8,7 +8,8 @@
 // Needs the app running (VX_LLM=offline) and the local Supabase stack (./scripts/test-e2e-inputs.sh).
 import { createRequire } from "node:module";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -347,6 +348,20 @@ try {
   await page.getByRole("button", { name: "Extract requirements from 1 document(s)" }).click();
   await page.getByText(/^Extracted \d+ requirement\(s\) from 1 document\(s\)\.$/).waitFor();
   assert.equal(await page.getByTestId("specs").locator("tr", { hasText: "timecode-board-rev-b.md" }).getByTestId("read-by").innerText(), "1 by rules · 2 reused");
+  // Other compressed formats are unpacked the same way: a .tar.gz package (a tar inside gzip).
+  {
+    await page.goto(`${P}/inputs?step=3`);
+    const dir = mkdtempSync(join(tmpdir(), "vx-pkg-"));
+    writeFileSync(join(dir, "omron-b3f.pdf"), Buffer.from(textPdf(["Omron B3F tactile switch", "Part number: B3F-1000", "Manufacturer: Omron",
+      "Description: 6 x 6 mm through-hole tactile switch for the clap button", "Rated load: 50 mA at 24 VDC"])));
+    writeFileSync(join(dir, "b3f.step"), oscStep.toString().replace(/OSC/g, "B3F"));
+    execFileSync("tar", ["czf", join(dir, "pack.tgz"), "-C", dir, "omron-b3f.pdf", "b3f.step"]);
+    await pf.getByLabel("Part files").setInputFiles([{ name: "Omron switch pack.tar.gz", mimeType: "application/gzip", buffer: readFileSync(join(dir, "pack.tgz")) }]);
+    await pf.getByRole("button", { name: "Upload and read the files" }).click();
+    await page.getByTestId("upload-partfiles-status").getByText("Omron switch pack.tar.gz: 2 file(s) unpacked").waitFor();
+    await page.getByTestId("upload-partfiles-status").getByText(/B3F-1000/).waitFor();
+    console.log("✓ a .tar.gz package is unpacked and its part recorded");
+  }
   console.log("Inputs flow passed: two specs extracted together with a duplicate flagged, references, prior work, plan built on REF/PW with task basis, concepts from a mock-up, Flux import from the inputs page.");
 } catch (e) {
   if (page && process.env.FAIL_SHOT) await page.screenshot({ path: process.env.FAIL_SHOT, fullPage: true });

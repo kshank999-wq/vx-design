@@ -12,10 +12,14 @@ import { FilePicker } from "./FilePicker";
  * everything else as numbered references. Part files (mode "part") are attached to the part, their kind worked out from
  * the file (STEP: 3D model, PDF: datasheet); prior-work files (mode "prior") are stored as prior designs.
  */
+/** Compressed files: unpacked wherever they are dropped (except prior work, where a ZIP is a design export), and the
+ * datasheets and 3D models inside become part files that are read and recorded as parts. */
+const ARC = ".zip,.7z,.rar,.tar,.gz,.tgz,.bz2,.tbz2,.xz,.txz";
+const IS_ARCHIVE = /\.(zip|7z|rar|tar|gz|tgz|bz2|tbz2?|xz|txz)$/i;
 const ACCEPT: Record<string, string> = {
-  specification: ".docx,.pdf,.md,.txt", reference: ".png,.jpg,.jpeg,.webp,.gif,.pdf", model: ".stl,.step,.stp",
-  partfiles: ".pdf,.step,.stp,.stl,.igs,.iges,.wrl,.x_t,.x_b,.docx,.txt,.md,.zip",
-  part: ".pdf,.step,.stp,.stl,.igs,.iges,.png,.jpg,.jpeg,.webp,.docx,.xlsx,.zip,.txt,.md,.csv",
+  specification: ".docx,.pdf,.md,.txt", reference: `.png,.jpg,.jpeg,.webp,.gif,.pdf,${ARC}`, model: `.stl,.step,.stp,${ARC}`,
+  partfiles: `.pdf,.step,.stp,.stl,.igs,.iges,.wrl,.x_t,.x_b,.docx,.txt,.md,${ARC}`,
+  part: `.pdf,.step,.stp,.stl,.igs,.iges,.png,.jpg,.jpeg,.webp,.docx,.xlsx,.txt,.md,.csv,${ARC}`,
   prior: ".pdf,.step,.stp,.png,.jpg,.jpeg,.webp,.docx,.xlsx,.zip,.txt,.md,.csv",
 };
 
@@ -43,11 +47,8 @@ export function InputsUpload({ projectId, mode, kinds, partId, partLabel }: {
       ...(skipped ? [{ text: `${skipped} file(s) of other types left out`, ok: null }] : [])]);
     const supabase = createClient();
     const set = (i: number, text: string, ok: boolean | null) => setLines((l) => l.map((x, j) => (j === i ? { text, ok } : x)));
+    let unpacked = 0;
     for (const [i, f] of files.entries()) {
-      if (mode === "reference" && /\.zip$/i.test(f.name)) {
-        set(i, `${f.name}: a ZIP of part files (datasheets, STEP models) goes under 3. Parts chosen, where it is opened and read.`, false);
-        continue;
-      }
       if (mode === "specification" && !/\.(docx|pdf|md|markdown|txt)$/i.test(f.name)) {
         set(i, /\.(zip|json|edif|d356|ipc2581c|step|stp|csv|cad)$/i.test(f.name)
           ? `${f.name}: this looks like a Flux or CAD export, not a specification. Add it under 4. Prior work (Import existing designs).`
@@ -63,7 +64,7 @@ export function InputsUpload({ projectId, mode, kinds, partId, partLabel }: {
       let r: UploadOutcome;
       try {
         r = mode === "specification" ? await addSpecification(projectId, ref, f.name, f.type)
-          : mode === "partfiles" && /\.zip$/i.test(f.name) ? await addPartPackage(projectId, ref, f.name, f.type)
+          : mode !== "prior" && IS_ARCHIVE.test(f.name) ? (unpacked++, await addPartPackage(projectId, ref, f.name, f.type))
           : mode === "partfiles" ? await addReference(projectId, ref, f.name, f.type, /\.(pdf|docx|txt|md)$/i.test(f.name) ? "datasheet" : partFileKind(f.name), f.name.replace(/\.[^.]+$/, ""), "")
           : mode === "part" ? await addReference(projectId, ref, f.name, f.type, partFileKind(f.name), `${partLabel ?? "Part"}: ${f.name.replace(/\.[^.]+$/, "")}`, note, partId)
           : mode === "prior" ? await addReference(projectId, ref, f.name, f.type, "prior_design", files.length === 1 ? title : "", note)
@@ -74,8 +75,8 @@ export function InputsUpload({ projectId, mode, kinds, partId, partLabel }: {
       }
       set(i, r.message, r.ok);
     }
-    if (mode === "partfiles") {
-      setLines((l) => [...l, { text: "Reading the datasheets and matching the models…", ok: null }]);
+    if (mode === "partfiles" || unpacked > 0) {
+      setLines((l) => [...l, { text: "Reading the datasheets, recording the parts and matching the models…", ok: null }]);
       let r: UploadOutcome;
       try { r = await identifyPartFiles(projectId); } catch (err) { r = { ok: false, message: (err as Error).message }; }
       setLines((l) => [...l.slice(0, -1), { text: r.message, ok: r.ok }]);
