@@ -1,12 +1,11 @@
 import Link from "next/link";
+import { RUN_STATE } from "@/lib/words";
 import { SubmitButton } from "@/components/SubmitButton";
 import { requireUser } from "@/lib/auth";
 import { runLabel, runNumbers } from "@/lib/run-label";
 import { restartRun } from "./[runId]/actions";
 
-const LABEL: Record<string, string> = {
-  pending: "Starting", running: "Running", paused: "Paused", completed: "Completed", stopped: "Stopped", failed: "Failed", canceled: "Canceled",
-};
+const LABEL = RUN_STATE;
 const GOING = ["pending", "running", "paused"];
 
 /**

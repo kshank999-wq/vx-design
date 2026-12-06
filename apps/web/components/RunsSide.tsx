@@ -1,8 +1,7 @@
 import Link from "next/link";
+import { RUN_STATE } from "@/lib/words";
 
-const LABEL: Record<string, string> = {
-  pending: "Starting", running: "Running", paused: "Paused", completed: "Completed", stopped: "Stopped", failed: "Failed", canceled: "Canceled",
-};
+const LABEL = RUN_STATE;
 
 export interface SideRun { id: string; name: string | null; status: string; created_at: string; plan_version: number | null; stop_reason?: string | null; spent?: number | null }
 export interface SideTask { id: string; title: string; status: string; deferred_at: string | null; skipped_at: string | null; blocker_reason: string | null }

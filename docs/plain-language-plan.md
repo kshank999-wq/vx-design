@@ -27,3 +27,10 @@ click away ("Show the technical details"), never removed.
 9. **Translation**: extract wording into message files; start with English plus one more language to prove it.
 
 Each step: rewrite, show screenshots, adjust after your feedback, keep the e2e tests passing.
+
+## Progress
+- [x] 1. Word list: `apps/web/lib/words.ts` (step and run states, kinds of work, risk, checks, check results, file names).
+- [~] 2. Runs: run states (header, runs list, side panel), step states, kinds of work and risk in the step table,
+  "Waiting for your OK", activity list with step titles and plain states. Still to do on the run page: the
+  "What you need to do" texts, budgets, the live panel's wording.
+- [ ] 3–9 as above.

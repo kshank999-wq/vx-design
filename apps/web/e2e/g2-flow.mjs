@@ -160,10 +160,10 @@ try {
   await signIn(page, owner);
   await page.goto(run1Url);
   await page.getByTestId("run-report").waitFor();
-  assert.equal(await page.getByTestId("run-status").innerText(), "Stopped");
+  assert.equal(await page.getByTestId("run-status").innerText(), "Stopped: needs you");
   await page.getByText("Review and approve architecture (unblocks power-budget, enclosure-envelope).").waitFor();
   await page.getByRole("tab", { name: "Activity" }).click();
-  await page.getByText(/attempt 1 \(resumed from checkpoint\)/).waitFor();
+  await page.getByText(/try 1 \(carried on where it left off\)/).waitFor();
   await page.getByRole("tab", { name: "Report" }).click();
   await page.getByText("Recovered interruptions").waitFor();
   const approval = page.locator(".approval[data-task=architecture]");

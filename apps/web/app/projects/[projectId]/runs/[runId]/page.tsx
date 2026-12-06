@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { RUN_STATE, risk, stepState, work } from "@/lib/words";
 import { proposalStates } from "@/lib/plan-proposals";
 import { ReadMore } from "@/components/ReadMore";
 import { SectionTabs } from "@/components/SectionTabs";
@@ -30,9 +31,9 @@ interface Report {
   next_steps: string[];
 }
 
-const RUN_LABEL: Record<string, string> = {
-  pending: "Pending", running: "Running", paused: "Paused", completed: "Completed", stopped: "Stopped", failed: "Failed", canceled: "Canceled",
-};
+const RUN_LABEL = RUN_STATE;
+const EXEC_STATE: Record<string, string> = { queued: "waiting to start", running: "working", succeeded: "finished", failed: "didn't finish", canceled: "stopped",
+  timed_out: "took too long", interrupted: "paused, will carry on" };
 const EVIDENCE: Record<string, string> = {
   unverified_assumption: "unverified AI reasoning", deterministic_calculation: "calculation", cad_check: "CAD check",
   datasheet_verified: "datasheet", simulation: "simulation", hardware_test: "hardware test",
@@ -93,6 +94,7 @@ export default async function RunPage({ params, searchParams }: {
   const inScope = (t: { id: string; risk_level: string }) =>
     (run.allowed_risk_levels as string[]).includes(t.risk_level) && (!run.authorized_task_ids || (run.authorized_task_ids as string[]).includes(t.id));
   const keyOf = new Map((tasks ?? []).map((t) => [t.id, t.key]));
+  const titleOf = new Map((tasks ?? []).map((t) => [t.id, t.title]));
   const aiUsd = (costs ?? []).filter((c) => c.kind === "ai_tokens").reduce((s, c) => s + Number(c.cost_usd), 0);
   const computeUsd = (costs ?? []).filter((c) => c.kind !== "ai_tokens").reduce((s, c) => s + Number(c.cost_usd), 0);
   const liveExecs = (execs ?? []).filter((e) => e.status === "running");
@@ -187,8 +189,8 @@ export default async function RunPage({ params, searchParams }: {
         return (
           <li key={t.id} data-testid="upcoming-step">
             <span className="live-clock small">{pausedOn.some((p) => p.id === t.id) ? "paused" : "next"}</span>
-            <span><strong>{t.title}</strong> <span className="mono muted small">{t.key}</span>
-              <span className="muted small"> · {t.discipline.replace("_", " ")}{t.attempts ? ` · ${t.attempts} attempt${t.attempts > 1 ? "s" : ""} so far` : ""}</span>
+            <span><strong>{t.title}</strong>
+              <span className="muted small"> · {work(t.discipline)}{t.attempts ? ` · ${t.attempts} attempt${t.attempts > 1 ? "s" : ""} so far` : ""}</span>
               {t.description && <span className="live-goal" data-testid="live-goal"><ReadMore label={<strong>{pausedOn.some((p) => p.id === t.id) ? "What it was doing:" : "What it will do:"}</strong>} text={t.description} lines={3} /></span>}
               {g.length > 0 && <span className="live-goal live-guided"><ReadMore label={<strong>Following your guidance:</strong>} text={g[0]!.note} lines={2} /></span>}</span>
           </li>);
@@ -245,7 +247,7 @@ export default async function RunPage({ params, searchParams }: {
                 <li key={e.id} data-testid="live-task">
                   <span className="live-clock"><ElapsedClock since={e.started_at ?? run.created_at} /></span>
                   <span><strong>{t?.title ?? keyOf.get(e.task_id)}</strong> <span className="mono muted small">{t?.key}</span>
-                    <span className="muted small"> · {(t?.discipline ?? "").replace("_", " ")} · {engineering.has(e.worker_id) ? "engineering worker" : "worker"}{e.attempt > 1 ? ` · attempt ${e.attempt}` : ""}</span>
+                    <span className="muted small"> · {work(t?.discipline)} · {engineering.has(e.worker_id) ? "on the design computer" : "on the helper computer"}{e.attempt > 1 ? ` · try ${e.attempt}` : ""}</span>
                     {lastLog.get(e.id) && <span className="live-step">{lastLog.get(e.id)}</span>}
                     {t?.description && <span className="live-goal" data-testid="live-goal"><ReadMore label={<strong>What it is doing:</strong>} text={t.description} lines={3} /></span>}
                     {(() => { const g = (liveGuidance ?? []).filter((n) => n.task_id === e.task_id);
@@ -462,7 +464,7 @@ export default async function RunPage({ params, searchParams }: {
             const appr = pendingApproval.get(t.id);
             return (
               <div key={t.id} className="card approval" data-task={t.key}>
-                <div className="row spread"><h3><span className="mono muted">{t.key}</span> {t.title}</h3><span className="pill pill-awaiting_approval">awaiting approval</span></div>
+                <div className="row spread"><h3>{t.title}</h3><span className="pill pill-awaiting_approval">{stepState("awaiting_approval")}</span></div>
                 <PlainSummary text={t.plain_summary} />
                 {appr && <p className="small">{appr.reason}</p>}
                 {(() => {
@@ -533,8 +535,8 @@ export default async function RunPage({ params, searchParams }: {
               const exec = liveExecs.find((e) => e.task_id === t.id);
               return (
                 <tr key={t.id} id={`task-${t.key}`} data-task={t.key} className={inScope(t) ? "" : "out-of-scope"}>
-                  <td><span className="mono">{t.key}</span> {t.title}<div className="muted small">{t.discipline.replace("_", " ")} · {t.risk_level} risk{!inScope(t) && " · outside this run's scope"}</div></td>
-                  <td><span className={`pill pill-${t.status}`}>{t.status.replace("_", " ")}</span></td>
+                  <td>{t.title}<div className="muted small">{work(t.discipline)} · {risk(t.risk_level)}{!inScope(t) && " · not part of this run"} · <span className="mono" title="Step code">{t.key}</span></div></td>
+                  <td><span className={`pill pill-${t.status}`}>{stepState(t.status)}</span></td>
                   <td>{t.attempts}</td>
                   <td className="small">
                     {exec ? <>{exec.worker_id}: {lastLog.get(exec.id) ?? "starting"}</> : t.blocker_reason ? <span className="warn-text">{t.blocker_reason}</span> : null}
@@ -563,9 +565,9 @@ export default async function RunPage({ params, searchParams }: {
         {[...(execs ?? [])].reverse().map((e) => (
           <details key={e.id} className="card exec" open={e.status === "running"}>
             <summary>
-              <span className="mono">{keyOf.get(e.task_id)}</span> attempt {e.attempt}{e.resumed_from_id && " (resumed from checkpoint)"}
-              <span className={`pill pill-exec-${e.status}`}>{e.status}</span>
-              <span className="muted small"> {e.worker_id} · {new Date(e.started_at ?? e.heartbeat_at).toLocaleTimeString()}</span>
+              {titleOf.get(e.task_id) ?? keyOf.get(e.task_id)} <span className="muted small">· try {e.attempt}{e.resumed_from_id && " (carried on where it left off)"}</span>
+              <span className={`pill pill-exec-${e.status}`}>{EXEC_STATE[e.status] ?? e.status}</span>
+              <span className="muted small"> {new Date(e.started_at ?? e.heartbeat_at).toLocaleTimeString()}</span>
             </summary>
             {e.error && <p className="small warn-text">{e.error}</p>}
             {e.summary && <p className="small">{e.summary}</p>}
