@@ -46,11 +46,18 @@ try {
   await main.getByRole("link", { name: "Projets" }).waitFor();
   const walk = page.getByTestId("walkthrough");
   assert.match(await walk.innerText(), /Étape 1 sur 5[\s\S]*Dites-nous ce que vous voulez fabriquer/i);
-  const projectNav = page.getByRole("navigation", { name: "Projet" });
+  const projectNav = page.getByRole("navigation", { name: "Projet", exact: true });
   for (const name of ["Vue d'ensemble", "Données", "À faire", "Exécutions", "Espace de travail"]) await projectNav.getByRole("link", { name, exact: true }).waitFor();
   await projectNav.locator("summary", { hasText: "Définir" }).click();
   await projectNav.getByRole("link", { name: "Configuration guidée" }).waitFor();
   await projectNav.locator("summary", { hasText: "Définir" }).click();
+  assert.match(await page.getByTestId("overview-tiles").innerText(), /Pas de plan[\s\S]*pas encore fait[\s\S]*aucune pour l'instant/);
+  assert.match(await page.getByTestId("project-tabs").innerText(), /Exigences[\s\S]*Plans et exécutions[\s\S]*Équipe/);
+  await page.getByTestId("section-map").getByRole("link", { name: "Demandes de prix (RFQ)" }).waitFor();
+  await page.getByTestId("project-tabs").getByRole("link", { name: /^Exigences/ }).click();
+  await page.waitForURL(/tab=requirements/);
+  assert.match(await page.getByTestId("req-page").innerText(), /Aucune sur 0 ne correspond/);
+  await page.goto(`${BASE}/projects/${project.id}`);
   console.log("✓ a French browser gets French straight away: menu, project menu, walkthrough, page language");
   await shot(page, "01-overview-fr");
 

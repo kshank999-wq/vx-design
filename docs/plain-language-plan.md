@@ -84,5 +84,6 @@ Screen-by-screen translation (after step 9):
   file names, through `words(locale)`; every page that shows them passes the reader's language. Activity-feed lines
   (`lib/activity.ts`) stay English for now.
 - [x] Project menu (`lib/nav-words.ts`): tabs, grouped pages, badges, alerts.
-- [ ] Rest of the Overview page (tiles, section buttons, Documents/Requirements/Plans/Standards/Team tabs).
+- [x] Rest of the Overview page (`lib/overview-words.ts`): tiles, section buttons, and the Documents, Requirements,
+  Plans and runs, Standards and Team tabs. Requirement, extraction and role names are translated too.
 - [ ] Plan pages, run page, workspace, reports, questions, To do, save notices, upload boxes, activity feed.
