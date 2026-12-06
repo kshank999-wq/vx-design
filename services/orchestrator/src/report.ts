@@ -68,35 +68,41 @@ export async function buildRunReport(db: WorkerDb, run: RunRow, waitingFor: stri
 
   const count = (s: string) => scoped.filter((t) => t.status === s).length;
   const complete = count("complete");
-  const parts = [`${complete} of ${scoped.length} task(s) in scope complete`];
-  if (count("awaiting_approval")) parts.push(`${count("awaiting_approval")} awaiting your approval`);
-  if (count("blocked")) parts.push(`${count("blocked")} blocked`);
-  if (count("failed")) parts.push(`${count("failed")} failed`);
-  if (count("ready")) parts.push(`${count("ready")} not started`);
+  // Written for the owner, who is usually not an engineer: step names, not codes, and everyday words.
+  const name = (t: { title: string }) => `"${t.title}"`;
+  const titleOfKey = new Map((tasks ?? []).map((t) => [t.key, t.title]));
+  const names = (keys: string[]) => keys.map((k) => `"${titleOfKey.get(k) ?? k}"`).join(", ");
+  const toolsFor = (ds: string[]) => [
+    ds.some((d) => ["schematic", "pcb_layout", "manufacturing", "enclosure"].includes(d)) ? "the circuit and board tools on the design computer (check that Docker Desktop is running there)" : null,
+    ds.includes("sourcing") ? "a parts service (the DigiKey or Mouser keys on the design computer)" : null,
+  ].filter(Boolean).join(" and ") || "the design computer";
+  const parts = [`${complete} of ${scoped.length} steps done`];
+  if (count("awaiting_approval")) parts.push(`${count("awaiting_approval")} waiting for your OK`);
+  if (count("blocked")) parts.push(`${count("blocked")} waiting for something`);
+  if (count("failed")) parts.push(`${count("failed")} couldn't finish`);
+  if (count("ready")) parts.push(`${count("ready")} not started yet`);
 
   const next: string[] = [];
   for (const t of scoped) {
     const down = downstream(t.id).filter((k) => k);
-    const unblocks = down.length ? ` (unblocks ${down.join(", ")})` : "";
-    if (t.status === "awaiting_approval") next.push(`Review and approve ${t.key}${unblocks}.`);
-    else if (t.status === "blocked") next.push(`${t.key} is blocked: ${t.blocker_reason ?? "see its execution log"}`);
-    else if (t.status === "failed") next.push(`${t.key} failed: ${t.blocker_reason ?? "see its execution log"}. Retry it once the cause is fixed.`);
+    const unblocks = down.length ? ` (then ${names(down)} can go ahead)` : "";
+    if (t.status === "awaiting_approval") next.push(`Look at ${name(t)} and give your OK${unblocks}.`);
+    else if (t.status === "blocked") next.push(`${name(t)} is waiting: ${t.blocker_reason ?? "see the step's activity"}`);
+    else if (t.status === "failed") next.push(`${name(t)} couldn't finish: ${t.blocker_reason ?? "see the step's activity"}. Try it again once the cause is fixed, or give it guidance.`);
   }
   const gated = scoped.filter((t) => t.status === "ready" && locked.has(t.stage));
   if (gated.length && currentStage) {
     next.push(`Sign off ${currentStage} (${STAGE_NAMES[currentStage] ?? currentStage}) on the Stages page to continue: ` +
-      `${gated.map((t) => t.key).join(", ")} ${gated.length === 1 ? "waits" : "wait"} for it, then start the run again.`);
+      `${gated.map(name).join(", ")} ${gated.length === 1 ? "waits" : "wait"} for it, then continue the run.`);
   }
   if (waitingFor.length) {
     const keys = scoped.filter((t) => t.status === "ready" && waitingFor.includes(t.discipline)).map((t) => t.key);
-    next.push(`${keys.join(", ")} ${keys.length === 1 ? "needs" : "need"} a worker that can run ${waitingFor.join(", ").replace(/_/g, " ")} tasks` +
-      (waitingFor.some((d) => ["schematic", "pcb_layout", "manufacturing", "enclosure"].includes(d)) ? " (the KiCad engineering worker)" : "") +
-      (waitingFor.includes("sourcing") ? " (a worker with distributor API keys: NEXAR_*, DIGIKEY_* or MOUSER_API_KEY)" : "") + "; start one, then continue the run.");
+    next.push(`${names(keys)} ${keys.length === 1 ? "needs" : "need"} ${toolsFor(waitingFor)}; then continue the run.`);
   }
   for (const t of (tasks ?? []).filter((x) => !inScope(x) && x.status === "ready")) {
-    next.push(`${t.key} was outside this run's scope (risk ${t.risk_level}); include it in a future run if intended.`);
+    next.push(`${name(t)} wasn't part of this run (${t.risk_level === "critical" ? "critical steps need the owner" : `${t.risk_level} risk`}); include it in a later run if you want it done.`);
   }
-  if (!next.length && complete === scoped.length) next.push("All tasks in scope are complete.");
+  if (!next.length && complete === scoped.length) next.push("Every step in this run is done.");
 
   const finalStatus: RunReport["final_status"] =
     run.status === "canceled" ? "canceled"
@@ -111,7 +117,7 @@ export async function buildRunReport(db: WorkerDb, run: RunRow, waitingFor: stri
     final_status: finalStatus,
     stop_reason: run.stop_reason ?? (finalStatus === "stopped" && run.status === "running"
       ? (gated.length && currentStage ? `Waiting for ${currentStage} sign-off.`
-         : waitingFor.length ? `Waiting for a worker that can run ${waitingFor.join(", ").replace(/_/g, " ")} tasks.`
+         : waitingFor.length ? `Waiting for ${toolsFor(waitingFor)}.`
                            : "Nothing more can run without your input.") : null),
     tasks: scoped.map((t) => ({
       id: t.id, key: t.key, title: t.title, discipline: t.discipline, status: t.status, attempts: t.attempts,

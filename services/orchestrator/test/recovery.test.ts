@@ -156,7 +156,7 @@ test("a run survives its worker being killed mid-task, without duplicate work", 
     const report = run!.report as { headline: string; recoveries: unknown[]; next_steps: string[]; final_status: string };
     assert.equal(run!.status, "stopped", "the power budget waits for review, so the run stops short of complete");
     assert.equal(report.recoveries.length, 1, "report lists the recovery");
-    assert.match(report.headline, /2 of 4 task\(s\) in scope complete; 1 awaiting your approval; 1 not started/);
+    assert.match(report.headline, /2 of 4 steps done; 1 waiting for your OK; 1 not started yet/);
     assert.ok(report.next_steps.some((s) => /Review and approve power-budget \(unblocks schematic\)/.test(s)), report.next_steps.join(" | "));
   } finally {
     await stopWorker(a);

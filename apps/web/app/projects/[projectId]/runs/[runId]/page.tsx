@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { RUN_STATE, risk, stepState, work } from "@/lib/words";
+import { RUN_STATE, fileName, result, risk, stepState, work } from "@/lib/words";
 import { proposalStates } from "@/lib/plan-proposals";
 import { ReadMore } from "@/components/ReadMore";
 import { SectionTabs } from "@/components/SectionTabs";
@@ -35,7 +35,7 @@ const RUN_LABEL = RUN_STATE;
 const EXEC_STATE: Record<string, string> = { queued: "waiting to start", running: "working", succeeded: "finished", failed: "didn't finish", canceled: "stopped",
   timed_out: "took too long", interrupted: "paused, will carry on" };
 const EVIDENCE: Record<string, string> = {
-  unverified_assumption: "unverified AI reasoning", deterministic_calculation: "calculation", cad_check: "CAD check",
+  unverified_assumption: "AI reasoning, not yet checked", deterministic_calculation: "calculated", cad_check: "checked in the design tools",
   datasheet_verified: "datasheet", simulation: "simulation", hardware_test: "hardware test",
 };
 
@@ -95,6 +95,7 @@ export default async function RunPage({ params, searchParams }: {
     (run.allowed_risk_levels as string[]).includes(t.risk_level) && (!run.authorized_task_ids || (run.authorized_task_ids as string[]).includes(t.id));
   const keyOf = new Map((tasks ?? []).map((t) => [t.id, t.key]));
   const titleOf = new Map((tasks ?? []).map((t) => [t.id, t.title]));
+  const titleOfKey = new Map((tasks ?? []).map((t) => [t.key, t.title]));
   const aiUsd = (costs ?? []).filter((c) => c.kind === "ai_tokens").reduce((s, c) => s + Number(c.cost_usd), 0);
   const computeUsd = (costs ?? []).filter((c) => c.kind !== "ai_tokens").reduce((s, c) => s + Number(c.cost_usd), 0);
   const liveExecs = (execs ?? []).filter((e) => e.status === "running");
@@ -238,15 +239,15 @@ export default async function RunPage({ params, searchParams }: {
             <div className="live-head">
               <span className="live-beacon" aria-hidden="true" />
               <div>
-                <p className="live-title">{run.status === "paused" ? "Paused" : liveExecs.length ? `Working on ${liveExecs.length} task${liveExecs.length > 1 ? "s" : ""}` : run.status === "pending" ? "Starting" : "Running: between tasks"}</p>
-                <p className="live-sub">{done} of {total} tasks done · {waiting.length ? <a href="#approvals"><strong>{waiting.length} waiting for your approval</strong></a> : "nothing waiting for you"} · {(workers ?? []).length} worker(s) online · updates every 20 s</p>
+                <p className="live-title">{run.status === "paused" ? "Paused" : liveExecs.length ? `Working on ${liveExecs.length} step${liveExecs.length > 1 ? "s" : ""}` : run.status === "pending" ? "Starting" : "Between steps: starting the next one"}</p>
+                <p className="live-sub">{done} of {total} steps done · {waiting.length ? <a href="#approvals"><strong>{waiting.length} waiting for your OK</strong></a> : "nothing waiting for you"} · {(workers ?? []).length ? "design computer connected" : "design computer not connected"} · updates every 20 s</p>
               </div>
             </div>
             {liveExecs.length > 0 && (
               <ul className="live-tasks">{liveExecs.map((e) => { const t = taskOf.get(e.task_id); return (
                 <li key={e.id} data-testid="live-task">
                   <span className="live-clock"><ElapsedClock since={e.started_at ?? run.created_at} /></span>
-                  <span><strong>{t?.title ?? keyOf.get(e.task_id)}</strong> <span className="mono muted small">{t?.key}</span>
+                  <span><strong>{t?.title ?? keyOf.get(e.task_id)}</strong>
                     <span className="muted small"> · {work(t?.discipline)} · {engineering.has(e.worker_id) ? "on the design computer" : "on the helper computer"}{e.attempt > 1 ? ` · try ${e.attempt}` : ""}</span>
                     {lastLog.get(e.id) && <span className="live-step">{lastLog.get(e.id)}</span>}
                     {t?.description && <span className="live-goal" data-testid="live-goal"><ReadMore label={<strong>What it is doing:</strong>} text={t.description} lines={3} /></span>}
@@ -260,33 +261,33 @@ export default async function RunPage({ params, searchParams }: {
             )}
             {liveExecs.length === 0 && upcoming.length > 0 && <UpcomingSteps />}
             <div className="live-spend">
-              <span className="small">AI spend <strong>${aiUsd.toFixed(2)}</strong> of ${aiMax.toFixed(2)}</span>
+              <span className="small">AI used so far <strong>${aiUsd.toFixed(2)}</strong> of your ${aiMax.toFixed(2)} limit</span>
               <span className="live-bar"><span style={{ width: `${share * 100}%`, background: share >= 0.8 ? "var(--danger, #b42318)" : undefined }} /></span>
               {canControl && (
                 <form className="row tight" action={raiseBudget.bind(null, projectId, runId)}>
-                  <label className="inline small">AI $<input name="ai" type="number" min={aiMax} step="any" defaultValue={aiMax} style={{ width: "6em" }} /></label>
-                  <label className="inline small">compute $<input name="compute" type="number" min={Number(run.max_compute_spend_usd)} step="any" defaultValue={Number(run.max_compute_spend_usd)} style={{ width: "5em" }} /></label>
-                  <SubmitButton variant="secondary" pendingText="Raising…">Raise budget</SubmitButton>
+                  <label className="inline small">AI limit $<input name="ai" type="number" min={aiMax} step="any" defaultValue={aiMax} style={{ width: "6em" }} /></label>
+                  <label className="inline small">computer time limit $<input name="compute" type="number" min={Number(run.max_compute_spend_usd)} step="any" defaultValue={Number(run.max_compute_spend_usd)} style={{ width: "5em" }} /></label>
+                  <SubmitButton variant="secondary" pendingText="Raising…">Raise the limits</SubmitButton>
                 </form>
               )}
             </div>
             {canControl && (
               <div className="row tight small" data-testid="auto-approve">
                 {(run.stop_conditions as { auto_approve?: boolean })?.auto_approve
-                  ? <><span><strong>Running straight through:</strong> results whose checks pass are approved automatically.</span>
-                      <form action={setAutoApprove.bind(null, projectId, runId, false)}><SubmitButton variant="secondary" pendingText="…">Stop for my approvals instead</SubmitButton></form></>
-                  : <><span>Stops for your approvals.</span>
+                  ? <><span><strong>Running straight through:</strong> results that pass VX Design's checks are accepted without stopping to ask you.</span>
+                      <form action={setAutoApprove.bind(null, projectId, runId, false)}><SubmitButton variant="secondary" pendingText="…">Ask me before accepting results</SubmitButton></form></>
+                  : <><span>Stops to ask you before accepting each result.</span>
                       <form action={setAutoApprove.bind(null, projectId, runId, true)}><SubmitButton variant="secondary" pendingText="…">Run straight through (overnight)</SubmitButton></form></>}
               </div>
             )}
-            {share >= 0.8 && <p className="small" data-testid="budget-warning"><strong>The AI budget is nearly used:</strong> the run stops when it is reached. Raise it to keep going.</p>}
+            {share >= 0.8 && <p className="small" data-testid="budget-warning"><strong>Almost at your AI limit:</strong> the run stops when it reaches ${aiMax.toFixed(2)}. Raise the limit to keep it going.</p>}
           </section>
         );
       })()}
       {run.stop_reason && <p className="banner banner-warn">{isReplaced ? "" : "Stopped: "}{run.stop_reason}{/Plan limit|allowance/i.test(run.stop_reason) && <> <Link className="btn" href="/admin/accounts">Change the account&apos;s plan</Link></>}{/budget reached/.test(run.stop_reason) && canControl && <> <form className="row tight" style={{ display: "inline-flex", marginLeft: 8 }} action={raiseBudget.bind(null, projectId, runId)}>
         <input name="ai" type="number" min={Number(run.max_ai_spend_usd)} defaultValue={Number(run.max_ai_spend_usd) * 2} style={{ width: "6em" }} aria-label="New AI budget" />
         <input type="hidden" name="compute" value={Number(run.max_compute_spend_usd)} />
-        <SubmitButton pendingText="…">Raise budget and continue</SubmitButton></form></>}</p>}
+        <SubmitButton pendingText="…">Raise the limit and continue</SubmitButton></form></>}</p>}
       {!active && !superseded && upcoming.length > 0 && <section className="card upcoming-card"><UpcomingSteps /></section>}
       {superseded && (
         <p className="banner banner-warn" data-testid="older-run">{workingElsewhere ? <>The work is going on in {label(workingElsewhere)} right now. </> : <>This is an earlier run. Work continues in the latest one. </>}
@@ -402,14 +403,14 @@ export default async function RunPage({ params, searchParams }: {
                 <SubmitButton pendingText="Continuing…">{failed.length || critical.length ? "▶ Fix everything above and continue the run" : waiting.length ? "▶ Approve what passed and continue" : "▶ Continue the run"}</SubmitButton>
                 <p className="small muted">This {[failed.length ? `tries the ${failed.length} step(s) that could not finish again` : null, critical.length && role === "owner" ? "includes the critical-risk steps" : null,
                   "carries on with everything else"].filter(Boolean).join(", ")}.{deferred.length ? ` Steps saved for later are left alone.` : ""}</p>
-                <p className="small" data-testid="run-budget">Budget for this run: AI ${Number(run.max_ai_spend_usd).toFixed(0)}, compute ${Number(run.max_compute_spend_usd).toFixed(0)} (change it under Options; the same budget is used by every button on this page).</p>
+                <p className="small" data-testid="run-budget">Spending limits for this run: AI ${Number(run.max_ai_spend_usd).toFixed(0)}, computer time ${Number(run.max_compute_spend_usd).toFixed(0)}. Change them under Options; every button on this page uses the same limits.</p>
                 <details className="small"><summary>Options</summary>
                   <div className="row tight wrap" style={{ marginTop: 8 }}>
-                    <label className="inline">AI budget $<input name="ai" type="number" min={Number(run.max_ai_spend_usd)} step="any" defaultValue={Number(run.max_ai_spend_usd)} style={{ width: "6em" }} /></label>
-                    <label className="inline">compute $<input name="compute" type="number" min={Number(run.max_compute_spend_usd)} step="any" defaultValue={Number(run.max_compute_spend_usd)} style={{ width: "5em" }} /></label>
-                    <label className="inline"><input type="checkbox" name="auto_approve" defaultChecked /> run straight through</label>
-                    {failed.length > 0 && <label className="inline"><input type="checkbox" name="retry_failed" value="off" /> don&apos;t retry the failed steps</label>}
-                    {critical.length > 0 && role === "owner" && <label className="inline"><input type="checkbox" name="include_critical" defaultChecked data-testid="include-critical" /> include critical-risk steps</label>}
+                    <label className="inline">AI limit $<input name="ai" type="number" min={Number(run.max_ai_spend_usd)} step="any" defaultValue={Number(run.max_ai_spend_usd)} style={{ width: "6em" }} /></label>
+                    <label className="inline">computer time limit $<input name="compute" type="number" min={Number(run.max_compute_spend_usd)} step="any" defaultValue={Number(run.max_compute_spend_usd)} style={{ width: "5em" }} /></label>
+                    <label className="inline"><input type="checkbox" name="auto_approve" defaultChecked /> run straight through (accept results that pass the checks)</label>
+                    {failed.length > 0 && <label className="inline"><input type="checkbox" name="retry_failed" value="off" /> don&apos;t try the failed steps again</label>}
+                    {critical.length > 0 && role === "owner" && <label className="inline"><input type="checkbox" name="include_critical" defaultChecked data-testid="include-critical" /> include the critical steps (only the owner can)</label>}
                   </div>
                 </details>
                 {runnable.length > 0 && <p className="small muted">Next up: {runnable.map((t) => t.title).slice(0, 4).join(", ")}{runnable.length > 4 ? ` and ${runnable.length - 4} more` : ""}.</p>}
@@ -422,36 +423,36 @@ export default async function RunPage({ params, searchParams }: {
 
       {uncovered.length > 0 && (
         <p className="banner banner-warn" data-testid="uncovered">
-          No online worker can run {uncovered.map((d) => d.replace("_", " ")).join(", ")} tasks
-          {uncovered.some((d) => ["schematic", "pcb_layout", "manufacturing", "enclosure"].includes(d)) ? ": start the KiCad engineering worker (services/engineering/Dockerfile.worker)" : ""}
-          {uncovered.includes("sourcing") ? ": start a worker with distributor API keys (NEXAR_*, DIGIKEY_* or MOUSER_API_KEY)" : ""}.
-          They stay ready and run as soon as one connects.
+          The design computer can&apos;t do these steps right now: {uncovered.map((d) => work(d)).join(", ")}
+          {uncovered.some((d) => ["schematic", "pcb_layout", "manufacturing", "enclosure"].includes(d)) ? ". The circuit and board tools (the \"engineering\" worker) aren't running: check Docker Desktop on the design computer" : ""}
+          {uncovered.includes("sourcing") ? ". No parts service is connected: add the DigiKey or Mouser keys on the design computer" : ""}.
+          These steps wait and start by themselves as soon as it is back.
         </p>
       )}
-      {noWorker && <p className="banner banner-warn">No worker has picked this run up yet. Workers run outside the web app; see services/orchestrator/README.md.</p>}
+      {noWorker && <p className="banner banner-warn">Nothing has started yet: the design computer hasn&apos;t picked up this run. Check that Docker Desktop is running on it; the run starts by itself when it connects.</p>}
 
       <div className="grid2">
         <div className="card">
-          <h3>Authorization</h3>
+          <h3>How this run works</h3>
           <dl className="facts small">
-            <dt>Mode</dt><dd>{run.mode}</dd>
-            <dt>Risk levels</dt><dd>{(run.allowed_risk_levels as string[]).join(", ")}</dd>
-            <dt>Retries</dt><dd>{run.max_retries_per_task} per task</dd>
-            <dt>Scope</dt><dd>{run.authorized_task_ids ? `${(run.authorized_task_ids as string[]).length} selected tasks` : "all tasks of the plan"}</dd>
-            {(run.stop_conditions as { stop_on_failure?: boolean })?.stop_on_failure && <><dt>Stops</dt><dd>on the first failed or blocked task</dd></>}
+            <dt>Your OK</dt><dd>{({ guided: "asked for every result", professional: "asked only for important results", autonomous: "not asked; it runs on its own within the limits" } as Record<string, string>)[run.mode] ?? run.mode}</dd>
+            <dt>Steps allowed</dt><dd>{(run.allowed_risk_levels as string[]).map((r) => risk(r)).join(", ")}</dd>
+            <dt>Tries</dt><dd>up to {run.max_retries_per_task} more if a step doesn&apos;t finish</dd>
+            <dt>Covers</dt><dd>{run.authorized_task_ids ? `${(run.authorized_task_ids as string[]).length} chosen steps` : "every step of the plan"}</dd>
+            {(run.stop_conditions as { stop_on_failure?: boolean })?.stop_on_failure && <><dt>Stops</dt><dd>at the first step that can&apos;t finish</dd></>}
             <dt>Started</dt><dd>{run.started_at ? new Date(run.started_at).toLocaleString() : "—"}</dd>
             {run.finished_at && <><dt>Finished</dt><dd>{new Date(run.finished_at).toLocaleString()}</dd></>}
           </dl>
         </div>
         <div className="card">
-          <h3>Spend</h3>
+          <h3>Spending</h3>
           <Meter label="AI" used={aiUsd} max={Number(run.max_ai_spend_usd)} />
-          <Meter label="Compute" used={computeUsd} max={Number(run.max_compute_spend_usd)} />
+          <Meter label="Computer time" used={computeUsd} max={Number(run.max_compute_spend_usd)} />
           {canControl && active && (
             <div className="row" style={{ marginTop: 12 }}>
               {run.status === "running" && <form action={controlRun.bind(null, projectId, runId, "pause")}><SubmitButton variant="secondary">Pause</SubmitButton></form>}
               {run.status === "paused" && <form action={controlRun.bind(null, projectId, runId, "resume")}><SubmitButton>Resume</SubmitButton></form>}
-              <form action={controlRun.bind(null, projectId, runId, "cancel")}><SubmitButton variant="danger">Cancel run</SubmitButton></form>
+              <form action={controlRun.bind(null, projectId, runId, "cancel")}><SubmitButton variant="danger">Cancel this run</SubmitButton></form>
             </div>
           )}
         </div>
@@ -501,31 +502,31 @@ export default async function RunPage({ params, searchParams }: {
       )}
 
       <SectionTabs id="run" sections={[
-        ...(report ? [{ key: "report", label: "Report", content: (
+        ...(report ? [{ key: "report", label: "Summary", content: (
         <section className="report" data-testid="run-report">
-          <h2>Completion report</h2>
+          <h2>What this run did</h2>
           <div className="card">
             <p><strong>{report.headline}</strong></p>
             {report.stop_reason && <p className="small muted">{report.stop_reason}</p>}
-            {report.next_steps.length > 0 && <><h3>Recommended next</h3><ul>{report.next_steps.map((s, i) => <li key={i}>{s}</li>)}</ul></>}
-            {report.outputs.length > 0 && <><h3>Outputs</h3><ul>{report.outputs.map((o) => (
+            {report.next_steps.length > 0 && <><h3>What to do next</h3><ul>{report.next_steps.map((s, i) => <li key={i}>{s}</li>)}</ul></>}
+            {report.outputs.length > 0 && <><h3>What it made</h3><ul>{report.outputs.map((o) => (
               <li key={o.version_id}>
-                <Link href={`/projects/${projectId}/artifacts/${o.version_id}`}>{o.artifact} v{o.version}</Link> ({o.task_key})
-                <span className={`pill pill-${o.status === "committed" ? "complete" : "awaiting_approval"}`}>{o.status.replace("_", " ")}</span>
+                <Link href={`/projects/${projectId}/artifacts/${o.version_id}`}>{fileName(o.artifact)}</Link> <span className="muted small">from {titleOfKey.get(o.task_key) ?? o.task_key}{o.version > 1 ? `, version ${o.version}` : ""}</span>
+                <span className={`pill pill-${o.status === "committed" ? "complete" : "awaiting_approval"}`}>{o.status === "committed" ? "accepted" : "waiting for your OK"}</span>
                 {urlOf.get(o.storage_path) && <> · <a href={urlOf.get(o.storage_path) ?? undefined}>download</a></>}
               </li>
             ))}</ul></>}
-            {report.checks.length > 0 && <><h3>Checks</h3><ul className="small">{report.checks.map((c, i) => (
-              <li key={i}><span className={`pill pill-check-${c.result}`}>{c.result}</span> {c.task_key}: {c.summary} <span className="muted">({EVIDENCE[c.evidence_category] ?? c.evidence_category})</span></li>
+            {report.checks.length > 0 && <><h3>VX Design&apos;s checks</h3><ul className="small">{report.checks.map((c, i) => (
+              <li key={i}><span className={`pill pill-check-${c.result}`}>{result(c.result)}</span> <strong>{titleOfKey.get(c.task_key) ?? c.task_key}:</strong> {c.summary} <span className="muted">({EVIDENCE[c.evidence_category] ?? c.evidence_category})</span></li>
             ))}</ul></>}
-            {report.recoveries.length > 0 && <><h3>Recovered interruptions</h3><ul className="small">{report.recoveries.map((r) => (
-              <li key={r.execution_id}>{r.task_key}: {r.note}</li>
+            {report.recoveries.length > 0 && <><h3>Interrupted, then carried on</h3><ul className="small">{report.recoveries.map((r) => (
+              <li key={r.execution_id}>{titleOfKey.get(r.task_key) ?? r.task_key}: the computer stopped partway (for example a restart or an update) and another try carried on where it left off.</li>
             ))}</ul></>}
-            <p className="small muted">Spend: AI ${report.costs.ai_usd.toFixed(4)} of ${report.costs.max_ai_usd} · compute ${report.costs.compute_usd.toFixed(4)} of ${report.costs.max_compute_usd} · report written {new Date(report.generated_at).toLocaleString()}</p>
+            <p className="small muted">Spending: AI ${report.costs.ai_usd.toFixed(2)} of ${report.costs.max_ai_usd} · computer time ${report.costs.compute_usd.toFixed(2)} of ${report.costs.max_compute_usd} · written {new Date(report.generated_at).toLocaleString()}</p>
           </div>
         </section>
               ) }] : []),
-        { key: "tasks", label: "Tasks", badge: (tasks ?? []).length, content: (<>
+        { key: "tasks", label: "Steps", badge: (tasks ?? []).length, content: (<>
       <section>
         <h2>Tasks</h2>
         <table className="run-tasks">
@@ -594,7 +595,7 @@ function Meter({ label, used, max }: { label: string; used: number; max: number 
   const pct = max > 0 ? Math.min(100, (used / max) * 100) : used > 0 ? 100 : 0;
   return (
     <div className="meter small">
-      <div className="row spread"><span>{label}</span><span>${used.toFixed(4)} of ${max.toFixed(2)}</span></div>
+      <div className="row spread"><span>{label}</span><span>${used.toFixed(2)} of ${max.toFixed(2)}</span></div>
       <div className="meter-track"><div className={`meter-fill${pct >= 100 ? " over" : ""}`} style={{ width: `${pct}%` }} /></div>
     </div>
   );

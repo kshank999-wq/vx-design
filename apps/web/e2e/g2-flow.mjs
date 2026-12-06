@@ -120,9 +120,9 @@ try {
   // The live panel shows the run is going, with spend and a way to raise the budget.
   const livePanel = page.getByTestId("live-panel");
   await livePanel.waitFor();
-  assert.match(await livePanel.innerText(), /(Starting|Running: between tasks|Working on \d+ task)[\s\S]*AI spend \$0\.00 of \$/);
-  await livePanel.getByLabel(/AI \$/).fill("200");
-  await livePanel.getByRole("button", { name: "Raise budget" }).click();
+  assert.match(await livePanel.innerText(), /(Starting|Between steps: starting the next one|Working on \d+ step)[\s\S]*AI used so far \$0\.00 of your \$/);
+  await livePanel.getByLabel(/AI limit \$/).fill("200");
+  await livePanel.getByRole("button", { name: "Raise the limits" }).click();
   await page.getByText(/Budget raised to \$200 AI/).waitFor();
   // Every project page shows the run under the project menu, with a way back to it.
   await page.goto(page.url().replace(/\/runs\/.*$/, "/workspace"));
@@ -151,7 +151,7 @@ try {
   assert.equal(resumed.attempt, victim.attempt, "same attempt, no retry used");
   assert.equal(execs1.find((e) => e.id === victim.id).status, "interrupted");
   assert.equal(r1.status, "stopped");
-  assert.match(r1.report.headline, /0 of 6 task\(s\) in scope complete; 1 awaiting your approval/);
+  assert.match(r1.report.headline, /0 of 6 steps done; 1 waiting for your OK/);
   console.log("✓ worker B resumed from the checkpoint; run 1 stopped awaiting approval");
 
   // --- Come back: the report and the approval are waiting ---------------------------------
@@ -161,11 +161,11 @@ try {
   await page.goto(run1Url);
   await page.getByTestId("run-report").waitFor();
   assert.equal(await page.getByTestId("run-status").innerText(), "Stopped: needs you");
-  await page.getByText("Review and approve architecture (unblocks power-budget, enclosure-envelope).").waitFor();
+  await page.getByText(/^Look at "[^"]+" and give your OK \(then "[^"]+", "[^"]+" can go ahead\)\.$/).waitFor();
   await page.getByRole("tab", { name: "Activity" }).click();
   await page.getByText(/try 1 \(carried on where it left off\)/).waitFor();
-  await page.getByRole("tab", { name: "Report" }).click();
-  await page.getByText("Recovered interruptions").waitFor();
+  await page.getByRole("tab", { name: "Summary" }).click();
+  await page.getByText("Interrupted, then carried on").waitFor();
   const approval = page.locator(".approval[data-task=architecture]");
   await approval.getByRole("link", { name: /architecture\/brief v1/ }).waitFor();
   await shot(page, "run1-report-awaiting-approval");
@@ -199,7 +199,7 @@ try {
   await continueRun(true);
   const autoApproved = await db(`approvals?task_id=eq.${(await db(`tasks?plan_id=eq.${planId}&key=eq.enclosure-envelope&select=id`))[0].id}&select=status,response_note`);
   assert.ok(autoApproved.some((x) => x.status === "approved" && /every VX Design check passed/.test(x.response_note)), JSON.stringify(autoApproved));
-  await page.getByText(/schematic needs a worker that can run schematic tasks \(the KiCad engineering worker\)/).waitFor();
+  await page.getByText(/"Schematic capture" needs the circuit and board tools on the design computer/).waitFor();
   assert.match(await page.getByTestId("what-to-do").innerText(), /What you need to do/);
   // The chat beside it: a question to the design agent, answered on the run page.
   const chat = page.getByTestId("run-chat");
