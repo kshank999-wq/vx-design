@@ -211,7 +211,9 @@ Questions, with its count on the badge): datasheets, 3D models (STEP files) and 
 their websites. Each item says which part, why it helps, and where to look, with a **Search the web for it** button.
 Download the file, upload it on **Inputs** and add it to the part: the item ticks itself off. Items come from:
 - the design steps, when they needed a file they did not have;
-- the boards' important parts (connectors, chips, modules, crystals, switches, battery, display) without a real 3D model.
+- the parts whose shape decides how the casing fits (connectors, switches and buttons, the battery, the display, modules,
+  card slots) without a real 3D model. Resistors, capacitors and chips in standard packages are not listed: KiCad's own
+  3D models of standard packages are accurate. When downloading a STEP file, choose **STEP AP214**.
 Every design step also receives all your parts and files, so it never asks for a document you already gave.
 
 **Printing the to-do list:** press **🖨 Print checklist** on the To do page. The printout is headed with the project, the plan
