@@ -1,16 +1,18 @@
 import Link from "next/link";
 import { HelpTip } from "@/components/Help";
-import { AFTER_SETUP, WALK_STEPS, WALK_TEXT } from "@/lib/walkthrough";
+import { getLocale } from "@/lib/i18n";
+import { walkthrough } from "@/lib/walkthrough";
 
 /**
  * The first-time walkthrough on the project overview: which of the five set-up steps comes next, in one sentence, with
  * one button that goes straight there. Once a plan exists it points at the next thing instead (approve the plan, then
  * start the work), and disappears when the work has started.
  */
-export function Walkthrough({ projectId, stepDone, plan, building, runs }: {
+export async function Walkthrough({ projectId, stepDone, plan, building, runs }: {
   projectId: string; stepDone: boolean[]; building: boolean; runs: number;
   plan: { id: string; status: string; approved: string | null } | null;
 }) {
+  const { steps: WALK_STEPS, after: AFTER_SETUP, text: WALK_TEXT } = walkthrough(await getLocale());
   const of = WALK_STEPS.length;
   if (!plan && !building) {
     const open = stepDone.findIndex((d) => !d);
@@ -38,7 +40,7 @@ export function Walkthrough({ projectId, stepDone, plan, building, runs }: {
   return (
     <section className="card walkthrough" data-testid="walkthrough" data-step="after">
       <p className="eyebrow tech">{WALK_TEXT.heading} · {WALK_TEXT.doneOf(of, of)}</p>
-      <h2 className="walk-title">Next: {next.title.toLowerCase()}</h2>
+      <h2 className="walk-title">{WALK_TEXT.next(next.title)}</h2>
       <p>{next.intro}</p>
       {next.button && plan && <Link prefetch={false} className="btn btn-primary" href={href}>{next.button}</Link>}
     </section>

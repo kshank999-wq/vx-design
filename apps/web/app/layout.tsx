@@ -8,6 +8,10 @@ import { ReadAloud } from "@/components/ReadAloud";
 import { TopNav } from "@/components/TopNav";
 import { signOut } from "./login/actions";
 import "./globals.css";
+import { LanguagePicker } from "@/components/LanguagePicker";
+import { chrome } from "@/lib/chrome";
+import { getLocale } from "@/lib/i18n";
+import { LOCALES } from "@/lib/locale";
 
 export const metadata: Metadata = {
   title: "VX Design",
@@ -22,33 +26,36 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const [{ data: directory }, { data: invites }, { data: admin }] = email
     ? await Promise.all([supabase.rpc("is_directory_user"), supabase.rpc("supplier_rfqs").select("recipient_id").limit(1), supabase.rpc("is_platform_admin")])
     : [{ data: false }, { data: [] }, { data: false }];
+  const locale = await getLocale();
+  const t = chrome(locale);
   const links = [
-    ...(email ? [{ href: "/projects", label: "Projects" }, { href: "/knowledge", label: "Knowledge" }] : []),
-    ...(directory ? [{ href: "/suppliers", label: "Suppliers" }] : []),
-    ...((invites as unknown[] | null)?.length ? [{ href: "/supplier", label: "Supplier portal" }] : []),
-    ...(email ? [{ href: "/account", label: "Account" }] : []),
-    ...(email ? [{ href: "/help", label: "Help" }] : []),
-    ...(admin ? [{ href: "/admin/earnings", label: "Admin" }] : []),
+    ...(email ? [{ href: "/projects", label: t.projects }, { href: "/knowledge", label: t.knowledge }] : []),
+    ...(directory ? [{ href: "/suppliers", label: t.suppliers }] : []),
+    ...((invites as unknown[] | null)?.length ? [{ href: "/supplier", label: t.supplierPortal }] : []),
+    ...(email ? [{ href: "/account", label: t.account }] : []),
+    ...(email ? [{ href: "/help", label: t.help }] : []),
+    ...(admin ? [{ href: "/admin/earnings", label: t.admin }] : []),
   ];
   const initials = (email ?? "").split("@")[0]!.split(/[._-]+/).filter(Boolean).slice(0, 2).map((x) => x[0]!.toUpperCase()).join("") || "?";
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang={LOCALES[locale].tag} suppressHydrationWarning>
       <head>
         {/* Apply a saved light/dark choice before the page paints. */}
         <script dangerouslySetInnerHTML={{ __html: "try{var t=localStorage.getItem('vx-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}" }} />
       </head>
       <body>
         <header className="topbar">
-          <Link href="/projects" className="brand" aria-label="VX Design home"><img src="/logo.png" alt="VX Design" width={291} height={96} /></Link>
-          <TopNav links={links} />
+          <Link href="/projects" className="brand" aria-label={t.home}><img src="/logo.png" alt="VX Design" width={291} height={96} /></Link>
+          <TopNav links={links} label={t.main} />
           <div className="top-actions">
             <ReadAloud />
+            <LanguagePicker locale={locale} label={t.language} />
             <ThemeToggle />
             {email && <>
               <span className="top-sep" />
               <span className="avatar" title={email}>{initials}</span>
               <span className="muted small top-email">{email}</span>
-              <form action={signOut}><button className="btn btn-link" type="submit">Sign out</button></form>
+              <form action={signOut}><button className="btn btn-link" type="submit">{t.signOut}</button></form>
             </>}
           </div>
         </header>

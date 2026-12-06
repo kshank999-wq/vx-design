@@ -10,9 +10,8 @@ import { createPlan } from "../actions";
 import { runFeasibility } from "../risks/actions";
 import { saveProject, saveSetupIntake } from "./actions";
 import { deriveIntake } from "@/lib/intake-derive";
-import { WALK_CHECK, WALK_FIELD as F, WALK_STEPS, WALK_TEXT as T } from "@/lib/walkthrough";
-
-const n = (k: number, one: string, many = `${one}s`) => `${k} ${k === 1 ? one : many}`;
+import { walkthrough } from "@/lib/walkthrough";
+import { getLocale } from "@/lib/i18n";
 
 /** A chip: a checkbox or radio that looks like a pill (the choice is visible at a glance). */
 function Chip({ name, value, label, checked, type = "checkbox" }: { name: string; value: string; label: string; checked: boolean; type?: "checkbox" | "radio" }) {
@@ -27,6 +26,7 @@ export default async function SetupPage({ params, searchParams }: {
   const sp = await searchParams;
   const { supabase } = await requireUser();
   const st = await setupState(supabase, projectId);
+  const { steps: WALK_STEPS, check: WALK_CHECK, field: F, kinds: KINDS, text: T } = walkthrough(await getLocale());
   if (!st) notFound();
   const firstOpen = st.stepDone.findIndex((d) => !d);
   const step = Math.min(5, Math.max(1, Number(sp.step) || (firstOpen < 0 ? 5 : firstOpen + 1)));
@@ -58,17 +58,17 @@ export default async function SetupPage({ params, searchParams }: {
   const c = st.counts;
   const manifest = [
     { label: WALK_STEPS[0]!.short, text: st.project.code ? `${st.project.name} · ${st.project.code}` : st.project.name, done: st.stepDone[0] },
-    { label: WALK_STEPS[1]!.short, text: `${n(c.visuals, "picture")} · ${n(c.concepts, "concept round")}`, done: st.stepDone[1] },
-    { label: WALK_STEPS[2]!.short, text: `${n(i.regions?.length ?? 0, "market")} · ${n(i.radios?.length ?? 0, "radio")}`, done: st.stepDone[2] },
-    { label: WALK_STEPS[3]!.short, text: `${n(c.specs, "specification")} · ${n(c.requirements, "requirement")} · ${n(c.parts, "part")}`, done: st.stepDone[3] },
-    { label: "Plan", text: c.plans ? n(c.plans, "version") : "not made yet", done: st.stepDone[4] },
+    { label: WALK_STEPS[1]!.short, text: `${T.pictures(c.visuals)} · ${T.conceptRounds(c.concepts)}`, done: st.stepDone[1] },
+    { label: WALK_STEPS[2]!.short, text: `${T.markets(i.regions?.length ?? 0)} · ${T.radios(i.radios?.length ?? 0)}`, done: st.stepDone[2] },
+    { label: WALK_STEPS[3]!.short, text: `${T.specs(c.specs)} · ${T.reqs(c.requirements)} · ${T.parts(c.parts)}`, done: st.stepDone[3] },
+    { label: T.plan, text: c.plans ? T.versions(c.plans) : T.planNotMade, done: st.stepDone[4] },
   ];
 
   return (
     <main className="setup">
-      <p className="crumbs"><Link href="/projects">Projects</Link> / <Link href={`/projects/${projectId}`}>{st.project.name}</Link> / setup</p>
-      <div className="title-row"><h1>Set up the project</h1><span className="small muted">{T.saved}</span></div>
-      <p className="page-intro" data-testid="page-intro">Five short steps to get from an idea to a plan you can approve; skip any step and come back to it later.</p>
+      <p className="crumbs"><Link href="/projects">Projects</Link> / <Link href={`/projects/${projectId}`}>{st.project.name}</Link> / {T.crumb}</p>
+      <div className="title-row"><h1>{T.title}</h1><span className="small muted">{T.saved}</span></div>
+      <p className="page-intro" data-testid="page-intro">{T.setupIntro}</p>
       <Banner error={sp.error} notice={sp.notice} />
       <div className="setup-grid">
         <nav className="card setup-rail" aria-label="Setup steps">
@@ -80,7 +80,7 @@ export default async function SetupPage({ params, searchParams }: {
               <span><strong>{WALK_STEPS[k]!.short}</strong><small>{WALK_STEPS[k]!.sub}</small></span>
             </Link>
           ))}
-          <p className="small muted setup-hint">{T.noSpec} <Link href={`/projects/${projectId}/wizard`}>Open the requirement wizard</Link></p>
+          <p className="small muted setup-hint">{T.noSpec} <Link href={`/projects/${projectId}/wizard`}>{T.openWizard}</Link></p>
         </nav>
 
         <section className="card setup-main" data-testid="setup-step" data-step={step}>
@@ -101,29 +101,29 @@ export default async function SetupPage({ params, searchParams }: {
                   placeholder="10-inch touchscreen timecode slate for film sets." /></label>
               </div>
               <fieldset className="chips"><legend>{F.kind}</legend>
-                {PRODUCT_CLASSES.map(([k, l]) => <Chip key={k} type="radio" name="product_class" value={k} label={l} checked={st.project.product_class === k} />)}</fieldset>
-              <p className="small muted">You can invite your team and clients later, from the <Link href={`/projects/${projectId}?tab=team`}>Team tab</Link>.</p>
-              <div className="setup-actions"><span /><SubmitButton pendingText="Saving…">{W.button}</SubmitButton></div>
+                {PRODUCT_CLASSES.map(([k, l]) => <Chip key={k} type="radio" name="product_class" value={k} label={KINDS[k] ?? l} checked={st.project.product_class === k} />)}</fieldset>
+              <p className="small muted">{T.invite} <Link href={`/projects/${projectId}?tab=team`}>{T.teamTab}</Link>.</p>
+              <div className="setup-actions"><span /><SubmitButton pendingText={T.saving}>{W.button}</SubmitButton></div>
             </form>
           )}
 
           {step === 2 && <div className="stack">
-            <p className="small">{n(c.visuals, "picture")} so far{c.concepts ? `, ${n(c.concepts, "round")} of concept pictures` : ""}. See them on <Link href={`/projects/${projectId}/inputs?step=2`}>Project inputs</Link>.</p>
+            <p className="small">{T.picturesSoFar(T.pictures(c.visuals), c.concepts)} {T.seeThemOn} <Link href={`/projects/${projectId}/inputs?step=2`}>{T.projectInputs}</Link>.</p>
             <InputsUpload projectId={projectId} mode="reference" kinds={VISUAL_KINDS} />
-            <div className="callout row spread"><span>No pictures yet? We can draw a few ideas (concept pictures) from what you've told us; the one you pick becomes the look of the product.</span>
-              <Link className="btn" href={`/projects/${projectId}/concepts`}>Draw concept pictures</Link></div>
+            <div className="callout row spread"><span>{T.drawIdeas}</span>
+              <Link className="btn" href={`/projects/${projectId}/concepts`}>{T.drawButton}</Link></div>
             <div className="setup-actions"><Link className="btn" href={`/projects/${projectId}/setup?step=1`}>{T.back}</Link>
               <Link className="btn btn-primary" href={`/projects/${projectId}/setup?step=3`}>{W.button}</Link></div>
           </div>}
 
           {step === 3 && (
             <form action={saveSetupIntake.bind(null, projectId)} className="stack">
-              {filled.length > 0 && <p className="banner" data-testid="intake-prefilled">Some answers were filled in from {[...new Set(fromWhere)].join(", ")}. Check them and press Save to keep them.</p>}
+              {filled.length > 0 && <p className="banner" data-testid="intake-prefilled">{T.prefilled([...new Set(fromWhere)].join(", "))}</p>}
               <label>{F.use}<input name="intended_use" defaultValue={i.intended_use ?? ""} aria-label="Intended use"
                 placeholder="Camera departments on film and TV sets: sync, slate and log takes." /></label>
               <fieldset className="chips"><legend>{F.markets}</legend>
                 {MARKETS.map((m) => <Chip key={m} name="regions" value={m} label={m} checked={!!i.regions?.includes(m)} />)}
-                <input name="regions_other" defaultValue={other(MARKETS, i.regions)} placeholder="Others, comma separated" aria-label="Other markets" /></fieldset>
+                <input name="regions_other" defaultValue={other(MARKETS, i.regions)} placeholder={F.other} aria-label="Other markets" /></fieldset>
               <div className="grid3">
                 <label>{F.quantity}<input name="quantity" inputMode="numeric" defaultValue={i.quantity ?? ""} aria-label="Quantity" /></label>
                 <label>{F.unitCost}<span className="row tight"><input name="target_unit_cost" inputMode="decimal" defaultValue={i.target_unit_cost ?? ""} aria-label="Target unit cost" style={{ flex: 1, minWidth: 0 }} />
@@ -133,7 +133,7 @@ export default async function SetupPage({ params, searchParams }: {
               </div>
               <fieldset className="chips"><legend>{F.power}</legend>
                 {POWER.map((p) => <Chip key={p} name="power" value={p} label={p} checked={powerChosen.includes(p)} />)}
-                <input name="power_other" defaultValue={powerChosen.filter((x) => !POWER.includes(x)).join(" + ")} placeholder="Other (e.g. 2S 3000 mAh)" aria-label="Other power" /></fieldset>
+                <input name="power_other" defaultValue={powerChosen.filter((x) => !POWER.includes(x)).join(" + ")} placeholder={F.otherPower} aria-label="Other power" /></fieldset>
               <fieldset className="chips"><legend>{F.radios}</legend>
                 {RADIOS.map((r) => <Chip key={r} name="radios" value={r} label={r} checked={!!i.radios?.includes(r)} />)}
                 <input name="radios_other" defaultValue={other(RADIOS, i.radios)} placeholder="Others" aria-label="Other radios" /></fieldset>
@@ -142,24 +142,24 @@ export default async function SetupPage({ params, searchParams }: {
                 <input name="target_standards_other" defaultValue={other(STANDARDS, i.target_standards)} placeholder="Others" aria-label="Other standards" /></fieldset>
               <label>{F.notes}<textarea name="notes" rows={2} defaultValue={i.notes ?? ""} aria-label="Intake notes" /></label>
               <div className="setup-actions"><Link className="btn" href={`/projects/${projectId}/setup?step=2`}>{T.back}</Link>
-                <SubmitButton pendingText="Saving…">{W.button}</SubmitButton></div>
+                <SubmitButton pendingText={T.saving}>{W.button}</SubmitButton></div>
             </form>
           )}
           {step === 3 && (
             <form action={runFeasibility.bind(null, projectId)} className="callout row spread">
               <span>{F.feasibility}</span>
-              <SubmitButton variant="secondary" pendingText="Checking…">{F.feasibilityButton}</SubmitButton></form>
+              <SubmitButton variant="secondary" pendingText={T.checking}>{F.feasibilityButton}</SubmitButton></form>
           )}
 
           {step === 4 && <div className="stack">
             <div className="tiles">
-              <Link className="tile" href={`/projects/${projectId}/inputs`}><strong>{c.specs}</strong> {c.specs === 1 ? "specification" : "specifications"}<span className="muted small">{n(c.requirements, "requirement")} read from {c.specs === 1 ? "it" : "them"}</span></Link>
-              <Link className="tile" href={`/projects/${projectId}/inputs`}><strong>{c.parts}</strong> {c.parts === 1 ? "part" : "parts"} already chosen<span className="muted small">with their datasheets and 3D shapes</span></Link>
-              <Link className="tile" href={`/projects/${projectId}/inputs`}><strong>{c.prior}</strong> earlier {c.prior === 1 ? "design" : "designs"} brought in<span className="muted small">{c.registerReady ? "what can be reused is listed" : "what can be reused isn't listed yet"}</span></Link>
+              <Link className="tile" href={`/projects/${projectId}/inputs`}><strong>{c.specs}</strong> {T.specTile(c.specs)}<span className="muted small">{T.reqsReadFrom(T.reqs(c.requirements), c.specs)}</span></Link>
+              <Link className="tile" href={`/projects/${projectId}/inputs`}><strong>{c.parts}</strong> {T.partsTile(c.parts)}<span className="muted small">{T.partsSub}</span></Link>
+              <Link className="tile" href={`/projects/${projectId}/inputs`}><strong>{c.prior}</strong> {T.priorTile(c.prior)}<span className="muted small">{c.registerReady ? T.priorReady : T.priorNotReady}</span></Link>
             </div>
-            <h3>Add the written description</h3>
+            <h3>{T.addSpec}</h3>
             <InputsUpload projectId={projectId} mode="specification" />
-            <p className="small muted">To read the requirements out of it, or to add parts you've chosen and earlier designs, go to <Link href={`/projects/${projectId}/inputs`}>Project inputs</Link>.</p>
+            <p className="small muted">{T.toInputs} <Link href={`/projects/${projectId}/inputs`}>{T.projectInputs}</Link>.</p>
             <div className="setup-actions"><Link className="btn" href={`/projects/${projectId}/setup?step=3`}>{T.back}</Link>
               <Link className="btn btn-primary" href={`/projects/${projectId}/setup?step=5`}>{W.button}</Link></div>
           </div>}
@@ -171,7 +171,7 @@ export default async function SetupPage({ params, searchParams }: {
             <form action={createPlan.bind(null, projectId, "inputs")} className="setup-actions">
               <Link className="btn" href={`/projects/${projectId}/setup?step=4`}>{T.back}</Link>
               <div className="row"><Link className="btn" href={`/projects/${projectId}/workspace`}>{T.openWorkspace}</Link>
-                <SubmitButton disabled={!c.requirements} pendingText="Starting…">{W.button}</SubmitButton></div>
+                <SubmitButton disabled={!c.requirements} pendingText={T.starting}>{W.button}</SubmitButton></div>
             </form>
             {!c.requirements && <p className="small muted">{T.needReqs}</p>}
           </div>}
@@ -184,7 +184,7 @@ export default async function SetupPage({ params, searchParams }: {
               <circle cx="60" cy="60" r="52" className="ring-track" />
               <circle cx="60" cy="60" r="52" className="ring-fill" strokeDasharray={`${(ring * st.readiness) / 100} ${ring}`} transform="rotate(-90 60 60)" />
               <text x="60" y="62" textAnchor="middle" className="ring-num">{st.readiness}%</text>
-              <text x="60" y="80" textAnchor="middle" className="ring-label">READY</text>
+              <text x="60" y="80" textAnchor="middle" className="ring-label">{T.readyRing}</text>
             </svg>
             <p className="small muted">{T.ready(doneChecks, st.checks.length)}</p>
           </div>

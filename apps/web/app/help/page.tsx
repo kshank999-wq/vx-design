@@ -1,12 +1,15 @@
 import Link from "next/link";
-import { HELP, HELP_GROUPS, HELP_TEXT, searchHelp } from "@/lib/help";
+import { help, searchHelp } from "@/lib/help";
+import { getLocale } from "@/lib/i18n";
 
-export const metadata = { title: "Help · VX Design" };
+export async function generateMetadata() { return { title: `${help(await getLocale()).text.title} · VX Design` }; }
 
 /** All help topics by group, with a search. */
 export default async function HelpPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   const q = ((await searchParams).q ?? "").trim();
-  const found = q ? searchHelp(q) : HELP;
+  const locale = await getLocale();
+  const { topics: HELP, groups: HELP_GROUPS, text: HELP_TEXT } = help(locale);
+  const found = q ? searchHelp(q, locale) : HELP;
   return (
     <main className="help">
       <h1>{HELP_TEXT.title}</h1>

@@ -20,6 +20,8 @@ import { APPLICABILITY, type License } from "@/lib/knowledge";
 import { setupState } from "@/lib/setup";
 import { runState } from "@/lib/words";
 import { Walkthrough } from "@/components/Walkthrough";
+import { walkthrough } from "@/lib/walkthrough";
+import { getLocale } from "@/lib/i18n";
 
 export const maxDuration = 300;
 
@@ -104,15 +106,16 @@ export default async function ProjectPage({ params, searchParams }: {
   const tabCount: Record<string, string> = { documents: String((docs ?? []).length), requirements: String(counts.total - counts.rejected), plans: String((plans ?? []).length),
     standards: String((projectStandards ?? []).length), team: String((members ?? []).length) };
 
+  const W = walkthrough(await getLocale()).text;
   return (
     <main>
       <p className="crumbs"><Link href="/projects">Projects</Link> /</p>
       <div className="title-row">
         <div><h1>{project.name}</h1>{project.description && <p className="muted" style={{ margin: 0 }}>{project.description}</p>}
-          <p className="page-intro" data-testid="page-intro">Everything about this project in one place: follow the next step below, or open the workspace to see the design and talk it through.</p></div>
+          <p className="page-intro" data-testid="page-intro">{W.overviewIntro}</p></div>
         <div className="row">{(docs ?? []).some((d) => d.extraction_status === "running") && <AutoRefresh intervalMs={4000} />}
-          {me?.role && me.role !== "client" && <Link href={`/projects/${projectId}/setup`} className="btn">Guided setup</Link>}
-          <Link href={`/projects/${projectId}/workspace`} className={setup && !latestPlan ? "btn" : "btn btn-primary"}>Open the workspace</Link></div>
+          {me?.role && me.role !== "client" && <Link href={`/projects/${projectId}/setup`} className="btn">{W.guidedSetup}</Link>}
+          <Link href={`/projects/${projectId}/workspace`} className={setup && !latestPlan ? "btn" : "btn btn-primary"}>{W.openWorkspace}</Link></div>
       </div>
       <StageBar supabase={supabase} projectId={projectId} />
       <Banner error={error} notice={notice} />

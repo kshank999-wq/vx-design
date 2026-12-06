@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { WALK_TEXT } from "@/lib/walkthrough";
+import { walkthrough } from "@/lib/walkthrough";
+import { getLocale } from "@/lib/i18n";
 import { notFound, redirect } from "next/navigation";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { Banner } from "@/components/Banner";
@@ -141,13 +142,14 @@ export default async function InputsPage({ params, searchParams }: {
     </div>;
   };
 
+  const WALK_TEXT = walkthrough(await getLocale()).text;
   return (
     <main className="setup">
       <p className="crumbs"><Link href="/projects">Projects</Link> / <Link href={`/projects/${projectId}`}>{project.name}</Link> /</p>
       <div className="title-row"><h1>Project inputs</h1>
         {((audits ?? []).some((a) => a.status === "queued" || a.status === "running") || (docs ?? []).some((d) => d.extraction_status === "running")) && !building && <AutoRefresh intervalMs={3000} />}</div>
-      <p className="page-intro" data-testid="page-intro">Everything the plan is made from: add your documents, pictures, chosen parts and earlier designs, then make the plan.{" "}
-        <Link href={`/projects/${projectId}/setup`}>Back to the guided set-up</Link></p>
+      <p className="page-intro" data-testid="page-intro">{WALK_TEXT.inputsIntro}{" "}
+        <Link href={`/projects/${projectId}/setup`}>{WALK_TEXT.backToSetup}</Link></p>
       <Banner error={error} notice={notice} />
       <PlanRequestStatus supabase={supabase} projectId={projectId} />
       <div className="setup-grid">

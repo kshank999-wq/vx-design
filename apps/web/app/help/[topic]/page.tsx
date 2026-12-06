@@ -1,16 +1,19 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { HelpBody } from "@/components/Help";
-import { HELP, HELP_TEXT, helpTopic } from "@/lib/help";
+import { help, helpTopic } from "@/lib/help";
+import { getLocale } from "@/lib/i18n";
 
-export function generateStaticParams() { return HELP.map((t) => ({ topic: t.id })); }
 
 /** One help topic: its one-sentence summary first, then the detail. */
 export default async function HelpTopicPage({ params }: { params: Promise<{ topic: string }> }) {
-  const t = helpTopic((await params).topic);
+  const locale = await getLocale();
+  const { topics: HELP, text: HELP_TEXT } = help(locale);
+  const id = (await params).topic;
+  const t = helpTopic(id, locale) ?? helpTopic(id, "en");
   if (!t) notFound();
   const others = HELP.filter((x) => x.group === t.group && x.id !== t.id);
-  const see = (t.see ?? []).map(helpTopic).filter((x) => !!x);
+  const see = (t.see ?? []).map((x) => helpTopic(x, locale)).filter((x) => !!x);
   return (
     <main className="help">
       <p className="crumbs"><Link href="/help">{HELP_TEXT.title}</Link> / {t.group}</p>

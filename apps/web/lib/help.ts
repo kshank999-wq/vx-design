@@ -2,14 +2,17 @@
  * The in-app help: every topic, in plain words, kept in one place so it can be translated. Each topic has a one-sentence
  * summary (used as the tooltip next to the thing it explains) and a body for its help page. Button and tab names are
  * written in **bold** exactly as they appear on screen. The technical word, where there is one, is in brackets the first
- * time. This file replaces docs/help/README.md.
+ * time. This file replaces docs/help/README.md. Other languages are in lib/messages/help.<code>.ts, with the same topic
+ * ids; button names there are written as they appear on screen in that language.
  */
+import type { Locale } from "@/lib/locale";
+import { fr } from "@/lib/messages/help.fr";
 export type HelpBlock = string | { list: string[] } | { steps: string[] } | { h: string };
 export interface HelpTopic { id: string; group: string; title: string; summary: string; body: HelpBlock[]; see?: string[] }
 
-export const HELP_GROUPS = ["Getting started", "The plan", "The work", "Your decisions", "Seeing the design", "Your files", "Getting around"] as const;
+const GROUPS: string[] = ["Getting started", "The plan", "The work", "Your decisions", "Seeing the design", "Your files", "Getting around"];
 
-export const HELP: HelpTopic[] = [
+const TOPICS: HelpTopic[] = [
   // Getting started
   { id: "getting-started", group: "Getting started", title: "Your first project, step by step",
     summary: "Five short steps take you from an idea to a plan you can approve; the Overview always shows the next one.",
@@ -229,23 +232,29 @@ export const HELP: HelpTopic[] = [
     body: ["Long descriptions (what a step is doing, your guidance, summaries) show the first few lines with **Read more** to open the rest in place."] },
 ];
 
-export const HELP_TEXT = {
+const TEXT = {
   title: "Help",
   intro: "Plain answers about using VX Design: pick a topic, or search for a word.",
   search: "Search help",
   searchButton: "Search",
-  noMatch: (q: string) => `Nothing matches "${q}". Try a shorter word, or ask the design agent.`,
+  noMatch: (q: string): string => `Nothing matches "${q}". Try a shorter word, or ask the design agent.`,
   seeAlso: "See also",
   all: "All help topics",
   more: "More about this",
   stillStuck: "Still stuck? Ask the design agent in the chat on any project page: it can explain anything on the screen.",
 };
 
-export const helpTopic = (id: string) => HELP.find((t) => t.id === id);
+export interface Help { groups: string[]; topics: HelpTopic[]; text: typeof TEXT }
+export const en: Help = { groups: GROUPS, topics: TOPICS, text: TEXT };
+const ALL: Record<Locale, Help> = { en, fr };
+
+/** The help in a language. */
+export const help = (locale: Locale): Help => ALL[locale];
+export const helpTopic = (id: string, locale: Locale) => ALL[locale].topics.find((t) => t.id === id);
 
 /** Topics whose words match every word of the query. */
-export function searchHelp(q: string): HelpTopic[] {
-  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-  const text = (t: HelpTopic) => [t.title, t.summary, ...t.body.map((b) => typeof b === "string" ? b : "h" in b ? b.h : ("list" in b ? b.list : b.steps).join(" "))].join(" ").toLowerCase();
-  return HELP.filter((t) => words.every((w) => text(t).includes(w)));
+export function searchHelp(q: string, locale: Locale): HelpTopic[] {
+  const words = q.toLocaleLowerCase(locale).split(/\s+/).filter(Boolean);
+  const text = (t: HelpTopic) => [t.title, t.summary, ...t.body.map((b) => typeof b === "string" ? b : "h" in b ? b.h : ("list" in b ? b.list : b.steps).join(" "))].join(" ").toLocaleLowerCase(locale);
+  return ALL[locale].topics.filter((t) => words.every((w) => text(t).includes(w)));
 }

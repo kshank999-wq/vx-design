@@ -69,4 +69,14 @@ Each step: rewrite, show screenshots, adjust after your feedback, keep the e2e t
   "What you need to do", attempts, a stopped run, questions, To do, every report summary and the design viewer shows
   the summary on hover or focus and opens the page. Read-aloud skips the tooltips. All wording is in `lib/help.ts`
   (replacing `docs/help/README.md`), checked against today's button names; `e2e/help-flow.mjs` opens every topic.
-- [ ] 9 as above.
+- [x] 9. Translation, proved with French. The language is a cookie (`vx-lang`), chosen in the top bar; until then the
+  browser's language is used (a French browser gets French). `<html lang>` follows it (`fr-CA`), so read-aloud picks a
+  French voice. Wording is in message objects, English as the source, one file per other language with the same shape
+  (the type system rejects a missing key): `lib/walkthrough.ts` + `lib/messages/walkthrough.fr.ts`, `lib/help.ts` +
+  `lib/messages/help.fr.ts` (all 24 topics), `lib/chrome.ts` (top bar). Translated so far: top bar, Overview walkthrough
+  and intro, guided set-up, Project inputs intro, all help and tooltips. Still English: the rest of each screen (project
+  tabs, upload boxes, save notices, the plan, run and report pages, `lib/words.ts`); French help keeps those screens'
+  button names in English, as they appear. To add a language: add it to `lib/locale.ts` and copy each `*.fr.ts` file.
+  `e2e/language-flow.mjs` covers it.
+
+Next: move the rest of each screen's wording into message files, screen by screen (start with `lib/words.ts`, used everywhere).
