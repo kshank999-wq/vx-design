@@ -109,7 +109,7 @@ try {
   assert.match(forged2.error?.message ?? "", /signature does not match/);
   await page.goto(`${BASE}/projects/${project.id}/workspace`);
   await page.getByLabel("Message").fill("What is the status?");
-  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByRole("button", { name: "Send", exact: true }).click();
   await page.locator(".msg-assistant").last().waitFor();
   // The reply streams in a placeholder first; wait until the question and the answer are stored.
   let msgs = [];

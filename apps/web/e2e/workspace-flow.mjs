@@ -99,7 +99,7 @@ try {
   const stop = checklist.getByTestId("approval-stop");
   assert.match(await stop.getByTestId("verdict").innerText(), /^(✓ Passed: all \d+ checks passed|No automatic checks)/);
   assert.match(await stop.getByTestId("plain-summary").innerText(), /"Power tree and budget" is finished/);
-  assert.match(await stop.innerText(), /See the full technical explanation/);
+  assert.match(await stop.innerText(), /Technical details/);
   // Questions for you: listed in the workspace, answered on their own page with one of the choices.
   assert.match(await checklist.getByTestId("ws-questions").innerText(), /1 question for you[\s\S]*Which markets will you sell in first\?/);
   await checklist.getByTestId("answer-questions").click();
@@ -132,7 +132,7 @@ try {
   await shot(cpage, "client-answers");
   await cpage.goto(`${BASE}/projects/${project.id}/workspace`);
   console.log("✓ plain summary on the approval, and the client answered a question");
-  assert.match(await cpage.getByTestId("next-steps").innerText(), /waiting for your approval/);
+  assert.match(await cpage.getByTestId("next-steps").innerText(), /waiting for your OK/);
   // The design viewer: tabs like a CAD tool, with the files the steps made.
   await cpage.getByTestId("design-viewer").getByRole("link", { name: "Files", exact: true }).click();
   await cpage.getByTestId("viewer-files").waitFor();
@@ -141,7 +141,7 @@ try {
 
   // Chat.
   await cpage.getByLabel("Message").fill("What needs my approval?");
-  await cpage.getByRole("button", { name: "Send" }).click();
+  await cpage.getByRole("button", { name: "Send", exact: true }).click();
   // The reply streams into a live bubble, then the page refreshes to show the stored exchange.
   await cpage.waitForFunction(() => document.querySelector("[data-testid=chat-streaming]")?.textContent?.includes("Waiting for your approval"));
   await cpage.getByTestId("chat-live").waitFor({ state: "detached" });
@@ -154,7 +154,7 @@ try {
   console.log("✓ chat answered from the project's state");
 
   // Centre viewer: the power report, embedded without the app chrome.
-  await reply.getByRole("link", { name: "power-budget" }).click();
+  await reply.getByRole("link", { name: "Power and battery report" }).click();
   await cpage.waitForURL(/\?view=/);
   const frame = cpage.frameLocator("[data-testid=viewer]");
   assert.match(await frame.getByTestId("power-status").innerText(), /0 error\(s\)/);
@@ -199,7 +199,7 @@ try {
   // A plan change from the chat: proposed by the assistant, drafted by the owner as a new plan version.
   const { data: powerTask } = await admin.from("tasks").select("key, plan_id").eq("project_id", project.id).single();
   await page.getByLabel("Message").fill(`Add a task: Drop test of the enclosure after ${powerTask.key}`);
-  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByRole("button", { name: "Send", exact: true }).click();
   const card = page.getByTestId("plan-change").last();
   await card.waitFor();
   assert.match(await card.innerText(), /Proposed plan update[\s\S]*Add "Drop test of the enclosure"/);

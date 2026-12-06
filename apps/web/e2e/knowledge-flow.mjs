@@ -192,7 +192,7 @@ try {
   // 8. The workspace chat cites the knowledge base.
   await page.goto(`${BASE}/projects/${project.id}/workspace`);
   await page.getByLabel("Message").fill("How far should switching traces be from the crystal guard ring?");
-  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByRole("button", { name: "Send", exact: true }).click();
   const reply = page.locator(".msg-assistant").last();
   await reply.getByTestId("citations").waitFor();
   const cites = await reply.getByTestId("citations").innerText();

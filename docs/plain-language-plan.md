@@ -40,4 +40,9 @@ Each step: rewrite, show screenshots, adjust after your feedback, keep the e2e t
   ("asks for your OK", "already done"); step codes, requirement codes, "done when" tests, tools and time behind
   "Technical details", dependencies by step title; "Start the work" form ("How often to ask you", "AI limit ($)",
   "Computer time limit ($)", "Extra tries per step"); "Make a new version to change it"; "Decisions on this plan".
-- [ ] 4–9 as above.
+- [x] 4. Workspace: activity feed in plain sentences (`apps/web/lib/activity.ts`: "Board design, try 3: 12 connections
+  still to fix", "Finished: waiting for your OK"), with step titles, repeats folded ("3 times"); internal sub-steps, scratch
+  files and AI calls left out, and any line with a money amount or model name scrubbed (staff only, never clients);
+  viewer tabs "Circuit drawing" / "Board design", file names in words; plain step states and plurals; "Send back with a
+  note"; the model name under chat answers moved to a tooltip.
+- [ ] 5–9 as above.

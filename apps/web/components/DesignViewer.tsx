@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { BoardViewer } from "@/components/BoardViewer";
 import { ZoomImage } from "@/components/ZoomImage";
+import { fileName } from "@/lib/words";
 
 /**
  * The workspace's design viewer, in tabs like a CAD tool: Files, Schematic, Layout, 3D view and Concepts. Each circuit
@@ -10,7 +11,7 @@ import { ZoomImage } from "@/components/ZoomImage";
  * shows reused work from earlier plan versions too.
  */
 export type ViewerTab = "files" | "schematic" | "layout" | "3d" | "concepts";
-const TABS: [ViewerTab, string][] = [["files", "Files"], ["schematic", "Schematic"], ["layout", "Layout"], ["3d", "3D view"], ["concepts", "Concepts"]];
+const TABS: [ViewerTab, string][] = [["files", "Files"], ["schematic", "Circuit drawing"], ["layout", "Board design"], ["3d", "3D view"], ["concepts", "Concepts"]];
 
 interface Out { id: string; name: string; suffix: string; key: string; status: string; validated: boolean; created_at: string; storage_path: string;
   board: string; title: string; summary: string | null }
@@ -48,7 +49,7 @@ export async function DesignViewer({ supabase, projectId, tab, board, base }: {
   const pick = board ?? (tab === "3d" && casingChoices.length ? casingChoices[0]![0] : options[0]?.board);
   const href = (t: ViewerTab, b?: string) => `${base}?tab=${t}${b ? `&board=${encodeURIComponent(b)}` : ""}`;
   const boardName = (o: Out) => `${o.board === o.key ? o.title : `${o.board} board`}`;
-  const stateOf = (o?: Out | null) => !o ? "" : o.status === "committed" ? "accepted" : o.validated ? "checked, waiting for approval" : "work in progress, not checked yet";
+  const stateOf = (o?: Out | null) => !o ? "" : o.status === "committed" ? "accepted" : o.validated ? "checked, waiting for your OK" : "work in progress, not checked yet";
   const stamp = (o?: Out | null) => o ? <span className={`pill pill-${o.status === "committed" ? "complete" : o.validated ? "awaiting_approval" : "running"}`} data-testid="viewer-state">
     {stateOf(o)} · {new Date(o.created_at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</span> : null;
 
@@ -62,7 +63,7 @@ export async function DesignViewer({ supabase, projectId, tab, board, base }: {
           <details key={title}>
             <summary><strong>{title}</strong> <span className="muted small">{list.length} file{list.length > 1 ? "s" : ""}</span></summary>
             <ul className="list">{list.map((o) => (
-              <li key={o.id}><Link href={`/projects/${projectId}/artifacts/${o.id}`} target="_blank">{o.suffix}</Link>
+              <li key={o.id}><Link href={`/projects/${projectId}/artifacts/${o.id}`} target="_blank" title={o.suffix}>{fileName(o.name)}</Link>
                 <span className="muted small"> · {stateOf(o)} · {new Date(o.created_at).toLocaleDateString()}</span>
                 {o.summary && <div className="small muted">{o.summary}</div>}</li>))}</ul>
           </details>
@@ -84,15 +85,15 @@ export async function DesignViewer({ supabase, projectId, tab, board, base }: {
   } else {
     const o = options.find((x) => x.board === pick) ?? options[0];
     if (!o) {
-      body = <p className="muted">{tab === "schematic" ? "No schematic drawings yet." : tab === "layout" ? "No board layouts yet." : "No 3D models yet."} They appear here as the steps finish.</p>;
+      body = <p className="muted">{tab === "schematic" ? "No circuit drawings yet." : tab === "layout" ? "No board designs yet." : "No 3D models yet."} They appear here as the steps finish.</p>;
     } else if (tab === "schematic") {
       const url = await sign(o);
-      body = url && <><p className="small muted">{stamp(o)} {boardName(o)}: the circuit drawing. Use + and − to zoom, drag to move around.</p><ZoomImage src={url} alt={`Schematic of ${boardName(o)}`} light /></>;
+      body = url && <><p className="small muted">{stamp(o)} {boardName(o)}: the circuit drawing. Use + and − to zoom, drag to move around.</p><ZoomImage src={url} alt={`Circuit drawing of ${boardName(o)}`} light /></>;
     } else if (tab === "layout") {
       const bottom = of("render-bottom").find((x) => x.board === o.board);
       const [top, bot] = await Promise.all([sign(o), sign(bottom)]);
       body = <>
-        <p className="small muted">{stamp(o)} {boardName(o)}: the routed board from the top{bot ? " and the bottom" : ""}. Use + and − to zoom.</p>
+        <p className="small muted">{stamp(o)} {boardName(o)}: the finished board seen from the top{bot ? " and the bottom" : ""}, with its copper tracks. Use + and − to zoom.</p>
         {top && <ZoomImage src={top} alt={`Top of ${boardName(o)}`} />}
         {bot && <><h4>Bottom</h4><ZoomImage src={bot} alt={`Bottom of ${boardName(o)}`} /></>}
       </>;

@@ -527,6 +527,7 @@ table.statement td.num, table.statement th.num { text-align: right; font-variant
 .ws-log summary { font-weight: 700; cursor: pointer; margin-bottom: 6px; }
 .ws-log ol { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; max-height: 260px; overflow: auto; }
 .ws-log li { overflow-wrap: anywhere; } .ws-log .log-warn { color: #b54708; } .ws-log .log-error { color: var(--danger, #b42318); }
+.ws-log .act-problem { color: var(--danger, #b42318); } .ws-log .act-good { color: var(--ok, #067647); }
 
 /* Linear "where we are" line on the workspace */
 .flow { list-style: none; padding: 0; margin: 10px 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }

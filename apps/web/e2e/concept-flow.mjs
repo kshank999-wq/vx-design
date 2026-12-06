@@ -95,9 +95,9 @@ try {
 
   // 3. Workspace follows: the concept step waits for a decision, and the chat knows.
   await cpage.goto(`${BASE}/projects/${project.id}/workspace`);
-  assert.match(await cpage.getByTestId("concept-step").innerText(), /Approval needed: choose a concept and freeze the design/);
+  assert.match(await cpage.getByTestId("concept-step").innerText(), /Waiting for your OK: choose a concept and freeze the design/);
   await cpage.getByLabel("Message").fill("What concepts do we have?");
-  await cpage.getByRole("button", { name: "Send" }).click();
+  await cpage.getByRole("button", { name: "Send", exact: true }).click();
   await cpage.locator(".msg-assistant").last().getByText(/Concepts are ready to compare \(round 1: Field Brick, Slim Clap, Grip Wedge\)/).waitFor();
   await cpage.getByTestId("design-viewer").getByRole("link", { name: "Concepts", exact: true }).click();
   await cpage.frameLocator("[data-testid=concepts-viewer]").getByTestId("round-1").waitFor();

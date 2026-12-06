@@ -204,7 +204,7 @@ try {
   // The chat beside it: a question to the design agent, answered on the run page.
   const chat = page.getByTestId("run-chat");
   await chat.getByLabel("Message to the design agent").fill("Why did the run stop?");
-  await chat.getByRole("button", { name: "Send" }).click();
+  await chat.getByRole("button", { name: "Send", exact: true }).click();
   await page.getByText("Sent.").waitFor();
   await page.getByTestId("run-chat").locator(".msg-assistant").last().waitFor();
   assert.match(await page.getByTestId("run-chat").innerText(), /Why did the run stop\?/);
@@ -235,6 +235,15 @@ try {
   assert.deepEqual(calls, { architecture: 1, "power-budget": 1, "enclosure-envelope": 1,
     "architecture summary": 1, "power-budget summary": 1, "enclosure-envelope summary": 1 });
   console.log("✓ exactly one model call and one committed version per task");
+
+  // The workspace activity feed: plain sentences with step names, never AI calls or costs.
+  await page.goto(`${projectUrl}/workspace`);
+  const feed = await page.getByTestId("ws-log").innerText();
+  assert.match(feed, /What the design computer did lately/);
+  assert.match(feed, /Finished/);
+  assert.doesNotMatch(feed, /model call|\$\d|claude-|step \w+: (started|done)/, "no internal lines in the feed");
+  await shot(page, "workspace-activity");
+  console.log("✓ workspace activity in plain sentences, no AI calls or costs");
 
   // --- Project overview lists the runs; outsiders see nothing -----------------------------
   await page.goto(`${projectUrl}?tab=plans`);
