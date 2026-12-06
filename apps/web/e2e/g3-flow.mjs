@@ -76,8 +76,8 @@ try {
 
   await page.goto(`${BASE}/projects/${project.id}/plans/${planId}`);
   await page.getByLabel("Name", { exact: true }).fill("Schematic run");
-  await page.getByLabel("Supervision").selectOption("autonomous");
-  await page.getByRole("button", { name: "Authorize run" }).click();
+  await page.getByLabel("How often to ask you").selectOption("autonomous");
+  await page.getByRole("button", { name: "Start the work" }).click();
   await page.waitForURL(/\/runs\/[0-9a-f-]{36}/);
   const runUrl = page.url().split("?")[0];
   console.log("✓ run authorized for a schematic task");
@@ -87,7 +87,7 @@ try {
     await page.reload();
     return (await page.getByTestId("uncovered").count()) > 0;
   }, 60_000);
-  assert.match(await page.getByTestId("uncovered").innerText(), /No online worker can run schematic tasks/);
+  assert.match(await page.getByTestId("uncovered").innerText(), /can.t do these steps right now: Circuit drawing\. The circuit and board tools/);
   const t0 = (await admin.from("tasks").select("status").eq("plan_id", planId).single()).data;
   assert.equal(t0.status, "ready", "plain worker left the task alone");
   await shot(page, "waiting-for-kicad-worker");

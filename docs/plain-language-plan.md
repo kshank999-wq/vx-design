@@ -35,4 +35,9 @@ Each step: rewrite, show screenshots, adjust after your feedback, keep the e2e t
   computer connected", "AI used so far $x of your $y limit"); spending limits; "How this run works"; the run summary
   ("What this run did", "What to do next", "What it made", "VX Design's checks", written by the workers in plain words
   with step names); tabs Summary / Steps / Activity; messages about the design computer instead of "workers".
-- [ ] 3–9 as above.
+- [x] 3. Plan pages: plain plan states ("In use", "Waiting for approval", "Replaced by a newer version"); header "N steps ·
+  about X hours of design work · N ask for your OK"; step cards by title with kind of work, risk and state in words
+  ("asks for your OK", "already done"); step codes, requirement codes, "done when" tests, tools and time behind
+  "Technical details", dependencies by step title; "Start the work" form ("How often to ask you", "AI limit ($)",
+  "Computer time limit ($)", "Extra tries per step"); "Make a new version to change it"; "Decisions on this plan".
+- [ ] 4–9 as above.

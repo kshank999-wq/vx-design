@@ -218,14 +218,14 @@ try {
   await page.getByRole("button", { name: "Generate plan from these inputs" }).click();
   await page.waitForURL(/\/plans\//);
   assert.match(await page.getByTestId("built-from").innerText(), /Built on REF-1 Front view \(mockup\); REF-2 Old slate schematic \(prior design\); PW-1 Flux audit #1: VC Smart Slate; PT-1 RVT101HVHNWC00-B \(Riverdi\); the earlier-work register \(1 item\(s\), PR-1 onwards\);/);
-  assert.match(await page.locator("li.task", { hasText: "System and component architecture" }).getByTestId("basis").innerText(),
-    /^adapts PW-1, REF-2, PR-1 RVT101HVHNWC00-B 10\.1-inch front touchscreen \(selected\), PT-1 RVT101HVHNWC00-B \(Riverdi\) Continue the earlier work/);
+  assert.match(await page.locator("li.task", { has: page.locator("h3", { hasText: "System and component architecture" }) }).getByTestId("basis").innerText(),
+    /^builds on earlier work PW-1, REF-2, PR-1 RVT101HVHNWC00-B 10\.1-inch front touchscreen \(selected\), PT-1 RVT101HVHNWC00-B \(Riverdi\) Continue the earlier work/);
   assert.equal(await page.getByTestId("plan-changes").count(), 0, "a new plan has nothing new since it");
-  const schematic = page.locator("li.task", { hasText: "Schematic capture" }).getByTestId("basis");
+  const schematic = page.locator("li.task", { has: page.locator("h3", { hasText: "Schematic capture" }) }).getByTestId("basis");
   assert.equal(await schematic.getAttribute("data-mode"), "adapt");
-  assert.match(await schematic.innerText(), /^adapts PW-1, REF-2 Start from the prior design/);
-  assert.match(await page.locator("li.task", { hasText: "Mechanical envelope" }).getByTestId("basis").innerText(), /^adapts REF-1 /);
-  assert.match(await page.locator("li.task", { hasText: "Preliminary power budget" }).getByTestId("basis").innerText(), /^starts fresh/);
+  assert.match(await schematic.innerText(), /^builds on earlier work PW-1, REF-2 Start from the prior design/);
+  assert.match(await page.locator("li.task", { has: page.locator("h3", { hasText: "Mechanical envelope" }) }).getByTestId("basis").innerText(), /^builds on earlier work REF-1 /);
+  assert.match(await page.locator("li.task", { has: page.locator("h3", { hasText: "Preliminary power budget" }) }).getByTestId("basis").innerText(), /^new work/);
   await shot(page, "03-plan");
 
   // 3b. Something new after the plan: parts arrive as manufacturers' ZIP packages. One is dropped on Parts chosen; one was
@@ -280,7 +280,7 @@ try {
   assert.match(await page.getByRole("heading", { level: 1 }).innerText(), /v2/);
   assert.match(await page.getByTestId("revision").innerText(), /^Updated from plan v1 with what changed, not planned again: changed architecture; 0 new or changed requirement\(s\); every other task kept as it was\.$/);
   assert.match(await page.getByTestId("built-from").innerText(), /PT-1 RVT101HVHNWC00-B \(Riverdi\); PT-2 SIT5356AI-FQ-33E0-10\.000000 \(SiTime\); PT-3 DM1AA-SF-PEJ \(Hirose\);/);
-  assert.match(await page.locator("li.task", { hasText: "System and component architecture" }).getByTestId("basis").innerText(), /PT-2 SIT5356AI[\s\S]*PT-3 DM1AA/);
+  assert.match(await page.locator("li.task", { has: page.locator("h3", { hasText: "System and component architecture" }) }).getByTestId("basis").innerText(), /PT-2 SIT5356AI[\s\S]*PT-3 DM1AA/);
   assert.equal(await page.getByTestId("plan-changes").count(), 0, "the new plan has taken the change in");
   // Every AI call is recorded with its activity (offline here, so priced at $0).
   await page.goto(`${P}/usage`);

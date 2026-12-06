@@ -78,8 +78,8 @@ try {
 
   await page.goto(`${BASE}/projects/${project.id}/plans/${planId}`);
   await page.getByLabel("Name", { exact: true }).fill("Board run");
-  await page.getByLabel("Supervision").selectOption("autonomous");
-  await page.getByRole("button", { name: "Authorize run" }).click();
+  await page.getByLabel("How often to ask you").selectOption("autonomous");
+  await page.getByRole("button", { name: "Start the work" }).click();
   await page.waitForURL(/\/runs\/[0-9a-f-]{36}/);
   const run1 = page.url().split("?")[0];
   const run1Id = run1.split("/").pop();

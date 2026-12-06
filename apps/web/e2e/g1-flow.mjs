@@ -43,10 +43,9 @@ async function expectNoError(page) {
 /** Every task must appear after all the tasks it depends on. */
 async function assertDependencyOrder(page) {
   const rows = await page.locator("li.task").evaluateAll((cards) => cards.map((c) => {
-    const key = c.querySelector("h3 .mono").textContent.replace(/^\d+\.\s*/, "").trim();
-    const dt = [...c.querySelectorAll("dt")].find((d) => d.textContent === "After");
-    const after = dt.nextElementSibling.textContent.trim();
-    return { key, after: after === "start" ? [] : after.split(",").map((x) => x.trim()) };
+    const key = c.dataset.key;
+    const after = c.dataset.after ?? "";
+    return { key, after: after ? after.split(",") : [] };
   }));
   const seen = new Set();
   for (const r of rows) {
@@ -130,11 +129,11 @@ try {
   console.log("✓ draft plan v1 generated: 6 tasks, all requirements covered");
 
   // Edit a task while in draft.
-  const schematic = taskCards.filter({ hasText: "schematic Schematic capture" });
+  const schematic = page.locator(`li.task[data-key="schematic"]`);
   assert.equal(await schematic.count(), 1);
-  await schematic.locator("summary", { hasText: "Edit task" }).click();
+  await schematic.locator("summary", { hasText: "Edit this step" }).click();
   await schematic.getByLabel("Title").fill("Schematic capture and ERC");
-  await schematic.getByRole("button", { name: "Save task" }).click();
+  await schematic.getByRole("button", { name: "Save this step" }).click();
   await page.getByText('Saved "Schematic capture and ERC".').waitFor();
   console.log("✓ task edited in draft");
 
@@ -142,13 +141,13 @@ try {
   assert.match(await page.getByTestId("approval-summary").innerText(), /What changes if you approve[\s\S]*You approve plans; the design agent never does/);
   await page.getByTestId("approve-now").getByRole("button", { name: "Approve only" }).click();
   await page.getByText(/Plan v1 approved: it is the plan in use now/).waitFor();
-  assert.equal(await page.getByText("Edit task").count(), 0, "editing locked after approval");
+  assert.equal(await page.getByText("Edit this step").count(), 0, "editing locked after approval");
   assert.equal(await page.locator("li.task .pill-ready").count(), 6, "all tasks ready");
   await assertDependencyOrder(page);
   await shot(page, "plan-approved");
   console.log("✓ approved: baseline frozen, 6 tasks ready");
 
-  await page.getByRole("button", { name: "Revise as new draft" }).click();
+  await page.getByRole("button", { name: "Make a new version to change it" }).click();
   await page.waitForURL((u) => u.pathname.includes("/plans/") && !u.href.startsWith(planUrl));
   await page.getByRole("heading", { name: "Plan v2" }).waitFor();
   assert.equal(await page.locator("li.task").count(), 6);

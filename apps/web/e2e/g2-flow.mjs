@@ -109,9 +109,9 @@ try {
 
   // --- Authorize an unattended run, then close the browser --------------------------------
   await page.getByLabel("Name", { exact: true }).fill("Overnight 1");
-  await page.getByLabel("Supervision").selectOption("professional");
-  await page.getByLabel("AI budget (USD)").fill("2");
-  await page.getByRole("button", { name: "Authorize run" }).click();
+  await page.getByLabel("How often to ask you").selectOption("professional");
+  await page.getByLabel("AI limit ($)").fill("2");
+  await page.getByRole("button", { name: "Start the work" }).click();
   await page.waitForURL(/\/runs\/[0-9a-f-]{36}/);
   await expectNoError(page);
   const run1Url = page.url().split("?")[0];
