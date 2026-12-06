@@ -98,6 +98,7 @@ try {
   await panel.getByRole("link", { name: /sourcing\/sourced-bom v1/ }).click();
   assert.match(await page.getByTestId("bom-status").innerText(), /Fixture data from the offline stand-in/);
   assert.match(await page.getByTestId("bom-counts").innerText(), /5 of 5 lines sourced · 4 with LCSC numbers · 0 error\(s\)/);
+  assert.match(await page.getByTestId("report-summary").innerText(), /All 5 parts were found in stock[\s\S]*made-up example prices/);
   const caps = page.locator("tr[data-refs='C1,C2']");
   await caps.getByText("FX-C0603-105-16V").waitFor();
   await caps.getByText("chosen by rules: review").waitFor();

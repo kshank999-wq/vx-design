@@ -100,7 +100,8 @@ try {
   const notes = await page.getByTestId("fab-notes").innerText();
   assert.match(notes, /Dimensions \.+ 34(\.0)? x 22(\.0)? mm/);
   assert.match(notes, /LCSC part numbers \.\. MISSING/);
-  await page.getByText(/dfm: Gerbers re-read without KiCad/).waitFor();
+  await page.getByTestId("checks-box").locator("summary").click();
+  await page.getByText(/Can-it-be-made check: Gerbers re-read without KiCad/).waitFor();
   await page.getByText(/Release gate, KiCad DRC with schematic parity: 0 errors/).waitFor();
   await page.getByAltText("Panel render").waitFor();
   await shot(page, "fab-package-order");

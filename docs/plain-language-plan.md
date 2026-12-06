@@ -50,4 +50,9 @@ Each step: rewrite, show screenshots, adjust after your feedback, keep the e2e t
   choice leads to" for older ones (once per question, stored); choices shown as rows with the effect beside each.
   Approval cards (run page and workspace) say what Approve and Send back each do, naming the steps that start next;
   "Approve" / "Send back with a note" instead of "Approve and commit" / "Return for rework".
-- [ ] 6–9 as above.
+- [x] 6. Reports: every report page opens with a summary card (`components/ReportSummary.tsx`): "Looks good" /
+  "Worth a look" / "Needs fixing", a plain headline, a few sentences and "What to do", built from the report's own
+  numbers (circuit wiring, board layout rules, 3D shapes, factory files, parts list with prices, casing fit, datasheet
+  checks, power and battery). The engineering tables follow under "The technical detail". Report pages have plain
+  titles and states, a "Download this file" button, the step's checks in plain words, and file details folded away.
+- [ ] 7–9 as above.

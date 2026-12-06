@@ -117,7 +117,8 @@ try {
   await panel.locator("a:has(img.render)").click();
   await page.getByRole("heading", { name: "Open in KiCad" }).waitFor();
   await page.getByText(/the routed board, linked to each other/).waitFor();
-  await page.getByText(/drc: KiCad DRC: 0 errors, 0 warnings, 0 unrouted, 0 waived/).waitFor();
+  await page.getByTestId("checks-box").locator("summary").click();
+  await page.getByText(/Board layout rules check: KiCad DRC: 0 errors, 0 warnings, 0 unrouted, 0 waived/).waitFor();
   await page.getByText(/Schematic parity: the board matches the schematic/).waitFor();
   await page.getByTestId("board-3d").waitFor();
   await page.waitForFunction(() => document.querySelector("model-viewer")?.loaded === true, null, { timeout: 60_000 });

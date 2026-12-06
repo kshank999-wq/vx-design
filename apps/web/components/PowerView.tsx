@@ -1,5 +1,6 @@
 /** Power budget view: the tree, the calculator's findings, and the numbers behind them. */
 import type { PowerReport, PowerTree } from "@vx/power";
+import { ReportSummary, TechHeading, powerSummary } from "@/components/ReportSummary";
 
 const A = (a: number) => a >= 1 ? `${a.toFixed(3)} A` : `${(a * 1000).toFixed(a < 0.01 ? 2 : 1)} mA`;
 const W = (w: number) => w >= 1 ? `${w.toFixed(2)} W` : `${(w * 1000).toFixed(1)} mW`;
@@ -39,7 +40,10 @@ export function PowerView({ tree, report }: { tree: PowerTree; report: PowerRepo
   const findings = report.findings.filter((f) => f.severity !== "info");
   return (
     <section>
-      <h2>Power budget</h2>
+      <h2>Power and battery</h2>
+      <ReportSummary s={powerSummary(report.counts.errors, report.counts.warnings,
+        (report.runtime[0]?.perMode ?? []).map((m) => ({ hours: m.hours, label: report.modes.find((x) => x.id === m.mode)?.label ?? m.mode })), report.runtime[0]?.days ?? null)} />
+      <TechHeading />
       <p>{tree.summary}</p>
       <p className={report.counts.errors ? "banner banner-error" : report.counts.warnings ? "banner banner-warn" : "banner banner-notice"} data-testid="power-status">
         Power calculator: {report.counts.errors} error(s), {report.counts.warnings} warning(s). Checked at the minimum, nominal and maximum

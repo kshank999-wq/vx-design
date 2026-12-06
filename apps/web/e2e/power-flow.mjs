@@ -69,8 +69,10 @@ try {
   const panel = page.locator(".approval[data-task=power-budget]");
   await panel.getByText(/Offline stand-in: the fixture power tree/).waitFor();
   await panel.getByRole("link", { name: /power-budget\/power-budget v1/ }).click();
-  await page.getByText(/power budget: Power calculator: 1 source\(s\), 1 converter\(s\)/).waitFor();
+  await page.getByTestId("checks-box").locator("summary").click();
+  await page.getByText(/Power and battery check: Power calculator: 1 source\(s\), 1 converter\(s\)/).waitFor();
   assert.match(await page.getByTestId("power-status").innerText(), /0 error\(s\)/);
+  assert.match(await page.getByTestId("report-summary").innerText(), /The power design works on paper[\s\S]*What to do:/);
   const tree = await page.getByTestId("power-tree").innerText();
   assert.match(tree, /1S Li-ion pack VBAT 3–4.2 V 40.\d mA worst case \(at 3 V\)/, "worst battery current is at the lowest cell voltage");
   assert.match(tree, /3.3 V buck-boost/);

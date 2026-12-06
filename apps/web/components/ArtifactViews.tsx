@@ -1,4 +1,5 @@
 /** Readable views of engineering outputs. Raw files stay downloadable on every artifact page. */
+import { ReportSummary, TechHeading, bomSummary, drcSummary, ercSummary, evidenceSummary, fabSummary, fitSummary, modelsSummary } from "@/components/ReportSummary";
 
 interface ErcReport {
   kicad_version?: string;
@@ -12,7 +13,9 @@ export function ErcView({ report }: { report: ErcReport }) {
   const errors = violations.filter((v) => v.severity === "error").length;
   return (
     <section>
-      <h2>Electrical rules check</h2>
+      <h2>Circuit wiring check</h2>
+      <ReportSummary s={ercSummary(errors, violations.length - errors)} />
+      <TechHeading />
       <p className={errors ? "banner banner-error" : "banner banner-notice"} data-testid="erc-summary">
         KiCad {report.kicad_version ?? ""} ERC: {errors} error(s), {violations.length - errors} warning(s).
         {violations.length === 0 && " No violations."}
@@ -64,7 +67,9 @@ export function DrcView({ report }: { report: DrcReport }) {
   const waived = all.length - live.length;
   return (
     <section>
-      <h2>Design rules check</h2>
+      <h2>Board layout rules check</h2>
+      <ReportSummary s={drcSummary(errors, Math.max(0, live.length - errors - unrouted - parity), unrouted, parity)} />
+      <TechHeading />
       <p className={errors ? "banner banner-error" : "banner banner-notice"} data-testid="drc-summary">
         KiCad {report.kicad_version ?? ""} DRC with schematic parity: {errors} error(s), {live.length - errors} warning(s),{" "}
         {unrouted} unrouted connection(s), {parity} schematic difference(s), {waived} waived.
@@ -84,7 +89,9 @@ export function ModelReportView({ models }: { models: ModelEntry[] }) {
   const found = parts.filter((m) => m.status === "found").length;
   return (
     <section>
-      <h2>3D models</h2>
+      <h2>Parts&apos; 3D shapes</h2>
+      <ReportSummary s={modelsSummary(found, parts.length)} />
+      <TechHeading />
       <p className="small muted">
         Each footprint&apos;s 3D model comes from KiCad&apos;s official 3D library (kicad-packages3D) at the KiCad version&apos;s tag. These are
         generic package shapes for fit and visual checks, not manufacturer CAD: confirm heights and connector bodies against the datasheet.
@@ -173,7 +180,9 @@ export function FabCheckView({ check }: { check: FabCheck }) {
   const drcOk = !check.drc.errors && !check.drc.unconnected && !check.drc.parity;
   return (
     <section>
-      <h2>Fab package checks</h2>
+      <h2>Factory files</h2>
+      <ReportSummary s={fabSummary(drcOk, g.ok && (check.exports?.ok ?? true), a.ok, a.lcsc_missing.length, check.board.width_mm, check.board.height_mm, check.board.copper_layers)} />
+      <TechHeading />
       <p className="small muted">
         The Gerbers and drill files were re-read with gerbonara, independently of KiCad, and compared with the board. The
         pick-and-place file was compared with the board&apos;s footprint positions, and the BOM with its components.
@@ -251,7 +260,12 @@ export function SourcedBomView({ bom }: { bom: SourcedBom }) {
   const c = bom.counts;
   return (
     <section>
-      <h2>Sourced BOM</h2>
+      <h2>Parts list with prices</h2>
+      {(() => { const t = bom.totals.find((x) => x.perBoard != null && !x.missingLines.length) ?? bom.totals[0];
+        const big = [...bom.totals].reverse().find((x) => x.perBoard != null && !x.missingLines.length && x.boards > (t?.boards ?? 0));
+        return <ReportSummary s={bomSummary(c, t?.perBoard != null ? money(t.perBoard, bom.currency) : null, t?.boards ?? null, bom.dataStatus === "live",
+          big ? { boards: big.boards, perBoard: money(big.perBoard, bom.currency) } : null)} />; })()}
+      <TechHeading />
       {bom.dataStatus === "live" ? (
         <p className="banner banner-notice" data-testid="bom-status">
           Live distributor data observed {new Date(bom.generatedAt).toLocaleString()}. Prices and stock change: re-run sourcing before ordering.
@@ -333,7 +347,9 @@ export function FitReportView({ report }: { report: FitReport }) {
   const d = report.dimensions_mm;
   return (
     <section>
-      <h2>Enclosure fit</h2>
+      <h2>Casing fit</h2>
+      <ReportSummary s={fitSummary(report.ok, report.collisions.length, report.problems.length, report.warnings.length, report.board.parts_checked.length, report.board.parts, `${d.x} × ${d.y} × ${d.z} mm`)} />
+      <TechHeading />
       <p className={report.ok ? (report.warnings.length ? "banner banner-warn" : "banner banner-notice") : "banner banner-error"} data-testid="fit-status">
         {report.ok ? "Fits" : "Does not fit"}: {report.collisions.length} collision(s); {report.board.parts_checked.length} of {report.board.parts} parts
         checked against their 3D models{report.missing_models.length ? ` (no model: ${report.missing_models.join(", ")})` : ""}; {report.problems.length} problem(s),
@@ -387,7 +403,9 @@ const EVIDENCE_PILL = { verified: "pill-check-pass", partial: "pill-check-warnin
 export function EvidenceView({ evidence }: { evidence: Evidence }) {
   return (
     <section>
-      <h2>Component evidence</h2>
+      <h2>Parts checked against their datasheets</h2>
+      <ReportSummary s={evidenceSummary(evidence.counts)} />
+      <TechHeading />
       <p className="small muted">
         {evidence.method}. “Verified” means the datasheet was downloaded and the part number and every claimed rating appear
         in its text. That is a text match, not an engineering review: check the context in the excerpts.

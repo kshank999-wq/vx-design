@@ -91,11 +91,14 @@ try {
   await panel.locator("img.render").waitFor();
   await panel.locator("a:has(img.render)").click();
   assert.match(await page.getByTestId("fit-status").innerText(), /^Fits: 0 collision\(s\); 6 of 6 parts checked/);
+  assert.match(await page.getByTestId("report-summary").innerText(), /Everything fits inside the casing[\s\S]*6 of 6 parts were checked/);
   const facts = await page.getByTestId("fit-facts").innerText();
   assert.match(facts, /FDM 3D print \(PETG\/PLA\/ASA\), PETG/);
   assert.match(facts, /4 standoff\(s\), 6 mm high, heat set insert \(hole 4.2 mm/);
-  await page.getByText(/fit check: Fit: no part or the board touches the housing/).waitFor();
+  await page.getByTestId("checks-box").locator("summary").click();
+  await page.getByText(/Casing fit check: Fit: no part or the board touches the housing/).waitFor();
   await page.getByTestId("board-3d").waitFor();
+  await page.getByTestId("board-3d").scrollIntoViewIfNeeded();
   await page.waitForFunction(() => document.querySelector("model-viewer")?.loaded === true, null, { timeout: 60_000 });
   await page.waitForTimeout(1000);
   await shot(page, "fit-report");

@@ -173,7 +173,7 @@ try {
   // The brief is labelled as offline output, not engineering.
   await approval.getByRole("link", { name: /architecture\/brief v1/ }).click();
   await page.getByText("Offline stand-in.", { exact: false }).first().waitFor();
-  await page.getByText("Validated, awaiting approval").waitFor();
+  await page.getByText("Checked, waiting for your OK").waitFor();
   await shot(page, "artifact-brief");
   await page.goto(run1Url);
 

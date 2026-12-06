@@ -108,10 +108,13 @@ try {
   await panel.getByRole("link", { name: /schematic\/kicad-project v1/ }).click();
   await page.getByRole("heading", { name: "Open in KiCad" }).waitFor();
   await page.locator("img.schematic").waitFor();
-  await page.getByText(/erc: KiCad ERC: 0 errors/).waitFor();
+  await page.getByTestId("checks-box").locator("summary").click();
+  await page.getByText(/Circuit wiring check: KiCad ERC: 0 errors/).waitFor();
   await shot(page, "kicad-project");
   await page.getByRole("link", { name: /schematic\/erc-report v1/ }).click();
   assert.match(await page.getByTestId("erc-summary").innerText(), /0 error\(s\), 0 warning\(s\)/);
+  assert.equal(await page.getByTestId("report-summary").getAttribute("data-level"), "good");
+  assert.match(await page.getByTestId("report-summary").innerText(), /The circuit drawing is wired correctly/);
   await page.getByRole("link", { name: /schematic\/component-evidence v1/ }).click();
   const counts = await page.getByTestId("evidence-counts").innerText();
   const u1 = page.locator("tr[data-ref=U1]");

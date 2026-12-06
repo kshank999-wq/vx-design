@@ -4,6 +4,8 @@ import { CsvTable, DesignView, DrcView, ErcView, EvidenceView, FabCheckView, Fit
 import { BoardViewer } from "@/components/BoardViewer";
 import { PowerView } from "@/components/PowerView";
 import { requireUser } from "@/lib/auth";
+import { fileName, check as checkName, result as resultName } from "@/lib/words";
+import { plainCheck } from "@/lib/plain-checks";
 
 const MAX_INLINE = 2 * 1024 * 1024;
 
@@ -39,7 +41,7 @@ export default async function ArtifactVersionPage({ params, searchParams }: {
   const artifact = v.artifacts as unknown as { name: string; kind: string };
   const task = v.tasks as unknown as { key: string; title: string } | null;
   const type = v.content_type ?? "";
-  const label = v.status === "committed" ? "Committed" : v.status === "superseded" ? "Superseded" : v.validated_at ? "Validated, awaiting approval" : "Scratch (not committed)";
+  const label = v.status === "committed" ? "Accepted" : v.status === "superseded" ? "Replaced by a newer version" : v.validated_at ? "Checked, waiting for your OK" : "Work in progress, not checked yet";
 
   let text: string | null = null;
   if ((type.startsWith("text/") || type.startsWith("application/json")) && (v.size_bytes ?? 0) <= MAX_INLINE) {
@@ -78,27 +80,16 @@ export default async function ArtifactVersionPage({ params, searchParams }: {
     <main className={embed ? "embed" : undefined}>
       <p className="crumbs"><Link href="/projects">Projects</Link> / <Link href={`/projects/${projectId}`}>{(v.projects as unknown as { name: string }).name}</Link> /</p>
       <div className="row spread">
-        <h1>{artifact.name} <span className="muted">v{v.version}</span></h1>
+        <h1>{fileName(artifact.name)} <span className="muted small" title={artifact.name}>version {v.version}</span></h1>
         <span className={`pill big pill-${v.status === "committed" ? "complete" : "awaiting_approval"}`}>{label}</span>
       </div>
       {(() => { const ps = (v.tasks as unknown as { plain_summary: string | null } | null)?.plain_summary;
-        return ps ? <div className="plain-summary" data-testid="plain-summary"><p><strong>In plain words: </strong>{ps}</p><a className="plain-more-link" href="#technical">See the full technical explanation ↓</a></div> : null; })()}
+        return ps ? <div className="plain-summary" data-testid="plain-summary"><p><strong>In plain words: </strong>{ps}</p><a className="plain-more-link" href="#technical-detail">See the full technical explanation ↓</a></div> : null; })()}
       {v.summary && <p>{v.summary}</p>}
+      {signed?.signedUrl && <p><a className="btn btn-secondary" href={signed.signedUrl} download data-testid="download">Download this file</a></p>}
       {(v.tool_config as { offline?: boolean })?.offline && (
-        <p className="banner banner-warn">Produced with the offline stand-in, not AI: the design content is a fixed fixture, though the checks run on it are real.</p>
+        <p className="banner banner-warn">Made by the practice stand-in, not the real design agent: the design is a fixed example, though the checks on it are real.</p>
       )}
-      <dl className="facts small card" id="technical">
-        <dt>Kind</dt><dd>{artifact.kind}</dd>
-        {task && <><dt>Produced by</dt><dd><span className="mono">{task.key}</span> {task.title}</dd></>}
-        <dt>Tool</dt><dd className="mono">{v.tool_name} {v.tool_version}</dd>
-        <dt>SHA-256</dt><dd className="mono">{v.sha256}</dd>
-        <dt>Created</dt><dd>{new Date(v.created_at).toLocaleString()}{v.committed_at && ` · committed ${new Date(v.committed_at).toLocaleString()}`}</dd>
-        <dt>File</dt><dd>{signed?.signedUrl ? <a href={signed.signedUrl} download>Download</a> : "unavailable"} ({v.size_bytes} bytes, {type})</dd>
-      </dl>
-      {checks.length > 0 && (
-        <ul className="small" data-testid="checks">{checks.map((c) => <li key={c.id}><span className={`pill pill-check-${c.result}`}>{c.result}</span> {c.kind.replace("_", " ")}: {c.summary} <span className="muted">({c.evidence_category.replace(/_/g, " ")})</span></li>)}</ul>
-      )}
-
       {isProject && (
         <div className="card">
           <h3>Open in KiCad</h3>
@@ -119,7 +110,7 @@ export default async function ArtifactVersionPage({ params, searchParams }: {
         <div className="card" data-testid="order-card">
           <h3>Order this board</h3>
           <ol className="small">
-            <li>Review the fab notes, the checks above and the assembly drawing.</li>
+            <li>Read the factory notes below, the checks above and the assembly drawing.</li>
             <li>Upload <span className="mono">gerbers.zip</span>{gerbersUrl && <> (<a href={gerbersUrl} download>download</a>)</>} on the board
               house&apos;s quote page and enter the settings from the fab notes. It also sits inside the package zip.</li>
             <li>For assembly, also upload <span className="mono">bom.csv</span> and <span className="mono">cpl.csv</span>, then check the
@@ -164,12 +155,29 @@ export default async function ArtifactVersionPage({ params, searchParams }: {
       {text !== null && type.startsWith("text/csv") && <CsvTable csv={text} />}
       {text !== null && !json && !type.startsWith("text/csv") && <pre className="doc">{text}</pre>}
 
+      <details className="small card" id="technical"><summary>File details</summary>
+      <dl className="facts small">
+        <dt>Name</dt><dd className="mono">{artifact.name} ({artifact.kind})</dd>
+        {task && <><dt>Made by the step</dt><dd>{task.title} <span className="mono muted">{task.key}</span></dd></>}
+        <dt>Tool</dt><dd className="mono">{v.tool_name} {v.tool_version}</dd>
+        <dt>SHA-256</dt><dd className="mono">{v.sha256}</dd>
+        <dt>Created</dt><dd>{new Date(v.created_at).toLocaleString()}{v.committed_at && ` · committed ${new Date(v.committed_at).toLocaleString()}`}</dd>
+        <dt>File</dt><dd>{v.size_bytes} bytes, {type}</dd>
+      </dl>
+      </details>
+      {checks.length > 0 && (
+        <details className="small card" data-testid="checks-box"><summary>VX Design&apos;s checks on this step: {(() => { const p = checks.filter((c) => c.result === "pass").length, w = checks.filter((c) => c.result === "warning").length, f = checks.length - p - w;
+          return [p && `${p} passed`, w && `${w} passed with notes`, f && `${f} need attention`].filter(Boolean).join(", "); })()}</summary>
+          <ul className="plain-checks">{checks.map((c) => { const p = plainCheck(c); return <li key={c.id} className={`pc-${p.level}`}>{p.level === "pass" ? "✓" : p.level === "note" ? "•" : "✕"} {p.text}</li>; })}</ul>
+          <ul className="small" data-testid="checks">{checks.map((c) => <li key={c.id}><span className={`pill pill-check-${c.result}`}>{resultName(c.result)}</span> {checkName(c.kind)}: {c.summary} <span className="muted">({c.evidence_category.replace(/_/g, " ")})</span></li>)}</ul>
+        </details>
+      )}
+
       {others.length > 0 && (
         <section>
-          <h2>Other outputs of this task</h2>
+          <h2>Other files from this step</h2>
           <ul className="small">{others.map((s) => (
-            <li key={s.id}><Link href={`/projects/${projectId}/artifacts/${s.id}${embed ? "?embed=1" : ""}`}>{(s.artifacts as unknown as { name: string }).name} v{s.version}</Link>
-              <span className="muted"> {s.content_type}</span></li>
+            <li key={s.id}><Link href={`/projects/${projectId}/artifacts/${s.id}${embed ? "?embed=1" : ""}`} >{fileName((s.artifacts as unknown as { name: string }).name)} <span className="mono muted small">{(s.artifacts as unknown as { name: string }).name} v{s.version}</span></Link></li>
           ))}</ul>
         </section>
       )}

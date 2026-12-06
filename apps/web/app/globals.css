@@ -875,3 +875,12 @@ main.plan-overview { max-width: 1400px; display: grid; grid-template-columns: mi
 .q-card { margin: 0 0 18px; padding: 16px 18px; box-shadow: 0 2px 6px rgba(15, 23, 42, .06); border-left-width: 6px; }
 .q-card:last-child { margin-bottom: 4px; }
 .decide-effects { margin: 4px 0 6px; padding-left: 1.1em; display: grid; gap: 3px; }
+.report-summary { margin: 8px 0 14px; padding: 12px 16px; border-radius: 10px; border: 2px solid var(--line); background: var(--surface); }
+.report-summary ul { margin: 8px 0; padding-left: 1.2em; display: grid; gap: 4px; }
+.report-summary .rs-headline { font-size: 17px; }
+.rs-badge { font-weight: 700; font-size: 13px; padding: 2px 10px; border-radius: 999px; color: #fff; }
+.rs-good { border-color: #12b76a; background: color-mix(in srgb, #12b76a 8%, var(--surface)); } .rs-good .rs-badge { background: #12b76a; }
+.rs-look { border-color: #f79009; background: color-mix(in srgb, #f79009 8%, var(--surface)); } .rs-look .rs-badge { background: #b54708; }
+.rs-fix { border-color: #d92d20; background: color-mix(in srgb, #d92d20 7%, var(--surface)); } .rs-fix .rs-badge { background: #d92d20; }
+.rs-todo { margin: 6px 0 0; }
+.rs-tech { margin-top: 18px; font-size: 14px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
