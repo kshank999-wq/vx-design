@@ -16,6 +16,9 @@ import { bulkReviewRequirements, createPlan, inviteMember, runExtraction, setReq
 import { confirmStandard, proposeStandard } from "@/app/knowledge/actions";
 import { LicenseFlag, SourceForm } from "@/components/Knowledge";
 import { APPLICABILITY, type License } from "@/lib/knowledge";
+import { setupState } from "@/lib/setup";
+import { runState } from "@/lib/words";
+import { Walkthrough } from "@/components/Walkthrough";
 
 export const maxDuration = 300;
 
@@ -34,8 +37,10 @@ const PAGE = 50;
 const DOCS_SHOWN = 8;
 
 const STATUS_LABEL: Record<string, string> = {
-  draft: "Draft", awaiting_approval: "Awaiting approval", approved: "Approved baseline", superseded: "Superseded",
+  draft: "Draft", awaiting_approval: "Waiting for your OK", approved: "Approved", superseded: "Replaced by a newer version",
 };
+
+const canEditRole = (r: string | undefined) => r === "owner" || r === "engineer";
 
 export default async function ProjectPage({ params, searchParams }: {
   params: Promise<{ projectId: string }>;
@@ -73,6 +78,8 @@ export default async function ProjectPage({ params, searchParams }: {
   ]);
   const changes = me?.role && me.role !== "client" ? await planChanges(supabase, projectId) : null;
   const building = await activePlanRequest(supabase, projectId);
+  const setup = canEditRole(me?.role) ? await setupState(supabase, projectId) : null;
+  const approvedPlan = (plans ?? []).find((p) => p.status === "approved");
   const roleCounts = Object.entries((members ?? []).reduce<Record<string, number>>((m, x) => ({ ...m, [x.role]: (m[x.role] ?? 0) + 1 }), {}));
   const { data: scans } = await supabase.from("file_scans").select("path, status, signature").eq("bucket", "project-files")
     .in("path", (docs ?? []).map((d) => d.storage_path));
@@ -100,34 +107,37 @@ export default async function ProjectPage({ params, searchParams }: {
     <main>
       <p className="crumbs"><Link href="/projects">Projects</Link> /</p>
       <div className="title-row">
-        <div><h1>{project.name}</h1>{project.description && <p className="muted" style={{ margin: 0 }}>{project.description}</p>}</div>
+        <div><h1>{project.name}</h1>{project.description && <p className="muted" style={{ margin: 0 }}>{project.description}</p>}
+          <p className="page-intro" data-testid="page-intro">Everything about this project in one place: follow the next step below, or open the workspace to see the design and talk it through.</p></div>
         <div className="row">{(docs ?? []).some((d) => d.extraction_status === "running") && <AutoRefresh intervalMs={4000} />}
           {me?.role && me.role !== "client" && <Link href={`/projects/${projectId}/setup`} className="btn">Guided setup</Link>}
-          <Link href={`/projects/${projectId}/workspace`} className="btn btn-primary">Open the workspace</Link></div>
+          <Link href={`/projects/${projectId}/workspace`} className={setup && !latestPlan ? "btn" : "btn btn-primary"}>Open the workspace</Link></div>
       </div>
       <StageBar supabase={supabase} projectId={projectId} />
       <Banner error={error} notice={notice} />
       {me?.role && me.role !== "client" && <PlanRequestStatus supabase={supabase} projectId={projectId} />}
+      {setup && tab === "overview" && <Walkthrough projectId={projectId} stepDone={setup.stepDone} building={!!building} runs={(runs ?? []).length}
+        plan={latestPlan ? { id: latestPlan.id, status: latestPlan.status, approved: approvedPlan?.id ?? null } : null} />}
       <PlanChangesNotice cost={planCost} changes={changes} canEdit={canEdit} building={!!building} action={createPlan.bind(null, projectId, "project", "revise")} fresh={createPlan.bind(null, projectId, "project", "fresh")} />
       <nav className="tabs" aria-label="Project sections" data-testid="project-tabs">{TABS.map(([k, l]) => (
         <Link key={k} href={k === "overview" ? `/projects/${projectId}` : `/projects/${projectId}?tab=${k}`} aria-current={tab === k ? "page" : undefined} className="tab">
           {l}{tabCount[k] ? <span className="tab-count">{tabCount[k]}</span> : null}</Link>))}</nav>
       {tab === "overview" && <>
       <div className="tiles overview-tiles" data-testid="overview-tiles">
-        <Link className="tile" href={`/projects/${projectId}?tab=documents`}><strong>{(docs ?? []).length}</strong> specification document(s)<span className="muted small">{(docs ?? []).filter((d) => d.extraction_status === "done").length} extracted</span></Link>
-        <Link className="tile" href={`/projects/${projectId}?tab=requirements`}><strong>{counts.total - counts.rejected}</strong> requirement(s)<span className="muted small">{counts.confirmed} confirmed · {counts.ambiguous} ambiguous</span></Link>
+        <Link className="tile" href={`/projects/${projectId}?tab=documents`}><strong>{(docs ?? []).length}</strong> {(docs ?? []).length === 1 ? "specification" : "specifications"}<span className="muted small">{(docs ?? []).filter((d) => d.extraction_status === "done").length} read</span></Link>
+        <Link className="tile" href={`/projects/${projectId}?tab=requirements`}><strong>{counts.total - counts.rejected}</strong> {counts.total - counts.rejected === 1 ? "requirement" : "requirements"}<span className="muted small">{counts.confirmed} confirmed · {counts.ambiguous} unclear</span></Link>
         {(() => {
           // The plan the work runs on, not merely the newest version (a newer draft may be out of date).
           const inUse = (plans ?? []).find((p) => p.status === "approved");
           const shown = inUse ?? latestPlan;
           const newer = inUse ? (plans ?? []).filter((p) => p.version > inUse.version && ["draft", "awaiting_approval"].includes(p.status)) : [];
-          return <Link className="tile" href={shown ? `/projects/${projectId}/plans/${shown.id}` : `/projects/${projectId}?tab=plans`}><strong>{shown ? `v${shown.version}` : "—"}</strong> {inUse ? "plan in use" : "latest plan"}
-            <span className="muted small">{shown ? STATUS_LABEL[shown.status] ?? shown.status : "not generated yet"}{newer.length ? ` · newer draft v${newer.map((p) => p.version).join(", v")} (see Plans)` : ""}</span></Link>;
+          return <Link className="tile" href={shown ? `/projects/${projectId}/plans/${shown.id}` : `/projects/${projectId}?tab=plans`}><strong>{shown ? `Version ${shown.version}` : "No plan"}</strong> {shown ? (inUse ? "of the plan, in use" : "of the plan") : "yet"}
+            <span className="muted small">{shown ? STATUS_LABEL[shown.status] ?? shown.status : "not made yet"}{newer.length ? ` · ${newer.length === 1 ? "a newer draft" : "newer drafts"} (version ${newer.map((p) => p.version).join(", ")})` : ""}</span></Link>;
         })()}
-        <Link className="tile" href={`/projects/${projectId}?tab=plans`}><strong>{(runs ?? []).length}</strong> run(s)<span className="muted small">{(runs ?? [])[0] ? `last: ${(runs ?? [])[0]!.status}` : "none yet"}</span></Link>
+        <Link className="tile" href={`/projects/${projectId}?tab=plans`}><strong>{(runs ?? []).length}</strong> {(runs ?? []).length === 1 ? "run of the work" : "runs of the work"}<span className="muted small">{(runs ?? [])[0] ? `latest: ${runState((runs ?? [])[0]!.status).toLowerCase()}` : "none yet"}</span></Link>
       </div>
       <p className="card small" data-testid="inputs-link"><Link href={`/projects/${projectId}/inputs`} className="btn btn-primary">Project inputs</Link>{" "}
-        Add every specification at once, mock-ups and references, and work from other tools (Flux), then generate the plan from all of it.</p>
+        Your documents, pictures, chosen parts and earlier designs in one place; the plan is made from all of it.</p>
       <div className="section-map" data-testid="section-map">
         <div className="group"><h2>Define</h2><div className="links">
           <Link href={`/projects/${projectId}/risks`} className="btn">Intake and risks</Link><Link href={`/projects/${projectId}/wizard`} className="btn">Requirement wizard</Link><Link href={`/projects/${projectId}/concepts`} className="btn">Concepts</Link><Link href={`/projects/${projectId}/trades`} className="btn">Trade studies</Link><Link href={`/projects/${projectId}/stages`} className="btn">Stages</Link></div></div>

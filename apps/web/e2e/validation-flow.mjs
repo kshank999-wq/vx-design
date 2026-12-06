@@ -184,7 +184,7 @@ try {
 
   // 6. Clients read the evidence and see the workspace step; nobody can edit results.
   await c.page.goto(`${BASE}/projects/${project.id}/workspace`);
-  assert.match(await c.page.getByTestId("validation-step").innerText(), /Build and validation\n1 of 3 requirement\(s\) verified by test/);
+  assert.match(await c.page.getByTestId("validation-step").innerText(), /Build and validation\n1 of 3 requirements proven by a test/);
   await c.page.goto(`${BASE}/projects/${project.id}/validation`);
   assert.equal(await c.page.locator("summary", { hasText: "Register a unit" }).count(), 0);
   assert.match(await c.page.getByTestId("matrix").innerText(), /REQ-PWR-001[\s\S]*verified by test/);

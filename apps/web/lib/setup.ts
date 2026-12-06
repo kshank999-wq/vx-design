@@ -1,7 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-export const PRODUCT_CLASSES: [string, string][] = [["handheld", "Handheld device"], ["wearable", "Wearable"], ["iot_sensor", "IoT / sensor"],
+export const PRODUCT_CLASSES: [string, string][] = [["handheld", "Handheld device"], ["wearable", "Wearable"], ["iot_sensor", "Connected sensor (IoT)"],
   ["desktop_av", "Desktop / AV gear"], ["industrial", "Industrial"], ["automotive", "Automotive"], ["medical", "Medical"], ["other", "Other"]];
 export const MARKETS = ["US", "EU", "UK", "Canada", "Japan", "Australia", "China"];
 export const RADIOS = ["Wi-Fi", "Bluetooth LE", "LoRa", "Cellular", "NFC", "GPS", "None"];
@@ -26,9 +26,9 @@ export interface SetupState {
 }
 
 const EVENT: Record<string, string> = {
-  "project.identity_saved": "project details saved", "intake.saved": "intake saved", "reference.added": "reference added",
-  "part.recorded": "part recorded", "prior_work.requested": "earlier-work list requested", "plan.created": "plan generated",
-  "requirements.extracted": "requirements extracted", "document.uploaded": "specification uploaded", "concepts.requested": "concept round requested",
+  "project.identity_saved": "project details saved", "intake.saved": "answers saved", "reference.added": "picture or reference added",
+  "part.recorded": "part recorded", "prior_work.requested": "earlier-work list requested", "plan.created": "plan made",
+  "requirements.extracted": "requirements read", "document.uploaded": "specification uploaded", "concepts.requested": "concept pictures asked for",
 };
 
 /** What the guided setup knows about a project: what is filled in, how ready it is to plan, and recent activity. */

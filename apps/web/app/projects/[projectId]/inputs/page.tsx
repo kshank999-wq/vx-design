@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { WALK_TEXT } from "@/lib/walkthrough";
 import { notFound, redirect } from "next/navigation";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { Banner } from "@/components/Banner";
@@ -27,9 +28,9 @@ const partStatusLabel = (k: string) => PART_STATUS.find(([x]) => x === k)?.[1] ?
 const NOT_VISUAL = ["prior_design", "datasheet", "model_3d"];
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const INPUT_STEPS = [
-  { title: "Specifications", sub: "Specs and requirements" }, { title: "Mock-ups", sub: "How it should look" },
-  { title: "Parts chosen", sub: "Datasheets, STEP models" }, { title: "Prior work", sub: "Flux, files, earlier work" },
-  { title: "Plan", sub: "Other inputs, generate" },
+  { title: "Specifications", sub: "Written descriptions and their requirements" }, { title: "Mock-ups", sub: "How it should look" },
+  { title: "Parts chosen", sub: "Datasheets and 3D shapes" }, { title: "Prior work", sub: "Earlier designs and files" },
+  { title: "Plan", sub: "Anything else, then make the plan" },
 ];
 const DOCS_SHOWN = 8;
 
@@ -145,6 +146,8 @@ export default async function InputsPage({ params, searchParams }: {
       <p className="crumbs"><Link href="/projects">Projects</Link> / <Link href={`/projects/${projectId}`}>{project.name}</Link> /</p>
       <div className="title-row"><h1>Project inputs</h1>
         {((audits ?? []).some((a) => a.status === "queued" || a.status === "running") || (docs ?? []).some((d) => d.extraction_status === "running")) && !building && <AutoRefresh intervalMs={3000} />}</div>
+      <p className="page-intro" data-testid="page-intro">Everything the plan is made from: add your documents, pictures, chosen parts and earlier designs, then make the plan.{" "}
+        <Link href={`/projects/${projectId}/setup`}>Back to the guided set-up</Link></p>
       <Banner error={error} notice={notice} />
       <PlanRequestStatus supabase={supabase} projectId={projectId} />
       <div className="setup-grid">
@@ -161,7 +164,7 @@ export default async function InputsPage({ params, searchParams }: {
             replaces it or starts fresh. Imported work is never treated as verified.</p>
         </nav>
         <div className="card setup-main" data-testid="input-step" data-step={step}>
-          <p className="eyebrow tech">Step {String(step).padStart(2, "0")} / 05</p>
+          <p className="eyebrow tech">{WALK_TEXT.stepOf(step, INPUT_STEPS.length)}</p>
       {step === 1 && <>
       <section>
         <h2 className="setup-title">Specifications</h2>

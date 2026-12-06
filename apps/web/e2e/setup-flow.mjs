@@ -38,6 +38,11 @@ try {
   const { data: project } = await api.from("projects").insert({ name: `Setup ${stamp}` }).select("id").single();
 
   await page.goto(`${BASE}/projects/${project.id}`);
+  // The overview's walkthrough says which step comes next, in plain words, with one button straight to it.
+  const walk = page.getByTestId("walkthrough");
+  assert.equal(await walk.getAttribute("data-step"), "1");
+  assert.match(await walk.innerText(), /Step 1 of 5[\s\S]*Tell us what you want to build/i);
+  await shot(page, "00-overview-walkthrough");
   await page.getByRole("link", { name: "Guided setup" }).click();
   await page.waitForURL(/\/setup$/);
   assert.equal(await page.getByTestId("setup-step").getAttribute("data-step"), "1", "starts at the first unfinished step");
@@ -50,12 +55,13 @@ try {
   await page.getByRole("button", { name: "Save and continue →" }).click();
   await page.getByText("Project saved.").first().waitFor();
   assert.equal(await page.getByTestId("setup-step").getAttribute("data-step"), "2");
-  assert.match(await page.locator(".setup-step.done").first().innerText(), /Project/);
+  assert.match(await page.locator(".setup-step.done").first().innerText(), /What you want to build/);
+  assert.match(await page.getByTestId("setup-step").innerText(), /Step 2 of 5[\s\S]*Show what it should look like/i);
   const { data: p } = await api.from("projects").select("code, product_class, description").eq("id", project.id).single();
   assert.deepEqual(p, { code: "VXS-001", product_class: "handheld", description: "10-inch touchscreen timecode slate for film sets." });
 
   // Step 3.
-  await page.getByRole("link", { name: /Intake/ }).first().click();
+  await page.getByRole("link", { name: /A few questions/ }).first().click();
   await page.getByLabel("Intended use").fill("Camera departments on film and TV sets.");
   for (const t of ["US", "EU", "Rechargeable Li-ion", "USB-C", "Wi-Fi", "Bluetooth LE", "FCC Part 15", "CE RED"]) await page.getByLabel(t, { exact: true }).check();
   await page.getByLabel("Quantity").fill("250");
@@ -78,8 +84,14 @@ try {
   assert.match(checks, /✓\s*Name and purpose/);
   assert.match(checks, /○\s*A specification/);
   assert.match(await page.getByTestId("readiness").innerText(), /55%/);
-  assert.match(await page.locator(".manifest").innerText(), /Identity\s+Setup \d+ · VXS-001[\s\S]*Intake\s+2 market\(s\) · 2 radio\(s\)/);
+  assert.match(await page.locator(".manifest").innerText(), /What you want to build\s+Setup \d+ · VXS-001[\s\S]*A few questions\s+2 markets · 2 radios/);
+  assert.match(await page.getByTestId("readiness").innerText(), /6 of 11 things filled in/);
   await shot(page, "02-setup-review");
+  // Back on the overview, the walkthrough has moved on to the first step still open (pictures were skipped).
+  await page.goto(`${BASE}/projects/${project.id}`);
+  assert.equal(await walk.getAttribute("data-step"), "2");
+  await walk.getByRole("link", { name: "Show what it should look like →" }).click();
+  await page.waitForURL(/setup\?step=2$/);
   console.log("Setup flow passed: identity with chips, intake from chips and size boxes, readiness, manifest and missing items.");
 } catch (e) {
   if (page && process.env.FAIL_SHOT) await page.screenshot({ path: process.env.FAIL_SHOT, fullPage: true });

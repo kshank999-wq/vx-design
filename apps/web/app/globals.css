@@ -335,6 +335,17 @@ main.setup { max-width: 1340px; }
 .chips { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .chips legend { font: 700 11px "JetBrains Mono", ui-monospace, monospace; letter-spacing: .12em; text-transform: uppercase; color: var(--soft); margin-bottom: 8px; padding: 0; }
 .chips > input { flex: 1; min-width: 160px; }
+.page-intro { margin: 6px 0 0; font-size: 15px; color: var(--fg); max-width: 72ch; }
+.walkthrough { border-top: 3px solid var(--tech); margin: 14px 0; }
+.walkthrough .walk-title { margin: 0 0 4px; font-size: 20px; }
+.walkthrough > p:not(.eyebrow) { margin: 0 0 12px; max-width: 72ch; }
+.walk-dots { list-style: none; padding: 0; margin: 0 0 14px; display: flex; flex-wrap: wrap; gap: 6px; }
+.walk-dots a { display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px 5px 5px; border: 1px solid var(--line); border-radius: 999px; font-size: 13px; color: var(--muted); text-decoration: none; }
+.walk-dots .step-num { width: 22px; height: 22px; font-size: 11px; }
+.walk-dots .done a { color: var(--fg); }
+.walk-dots .done .step-num { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, transparent); background: var(--ok-bg); }
+.walk-dots .now a { border-color: var(--tech); color: var(--fg); font-weight: 600; }
+.walk-dots .now .step-num { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
 .chip-opt { position: relative; display: inline-flex; flex-direction: row; font-weight: 600; color: var(--fg); }
 .chip-opt input { position: absolute; opacity: 0; inset: 0; margin: 0; width: 100%; height: 100%; cursor: pointer; }
 .chip-opt span { padding: 7px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); font-size: 13px; transition: background .12s, border-color .12s; }

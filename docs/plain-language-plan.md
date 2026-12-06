@@ -55,4 +55,12 @@ Each step: rewrite, show screenshots, adjust after your feedback, keep the e2e t
   numbers (circuit wiring, board layout rules, 3D shapes, factory files, parts list with prices, casing fit, datasheet
   checks, power and battery). The engineering tables follow under "The technical detail". Report pages have plain
   titles and states, a "Download this file" button, the step's checks in plain words, and file details folded away.
-- [ ] 7–9 as above.
+- [x] 7. Walkthrough: the Overview opens with a "Getting started · Step N of 5" card (`components/Walkthrough.tsx`) that
+  names the next open step ("Tell us what you want to build", "Show what it should look like", "Answer a few questions
+  about it", "Add your documents", "Check and make the plan"), says in one sentence what to do, and has one button
+  straight to it; once a plan exists it points at "Approve the plan", then "Start the work", and goes away when the work
+  has started. The guided set-up uses the same titles and sentences, plain field labels with the technical word in
+  brackets (intake, specification, radios, standards, feasibility check), "N of 11 things filled in", "What you've given
+  us" and "Recent changes". Overview, set-up and Project inputs each open with one sentence. All the wording is in
+  `lib/walkthrough.ts`, ready for translation.
+- [ ] 8–9 as above.
