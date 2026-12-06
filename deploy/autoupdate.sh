@@ -23,6 +23,11 @@ else
   echo "updater: GHCR_TOKEN is not set in workers.env; private images from ghcr.io cannot be pulled"
 fi
 echo "updater: project $project; checking $services every ${interval}s"
+# Wait before the first check: when everything starts together (docker compose up, or a reboot), recreating the virus
+# scanner while it is still starting stops it, and the workers then never start (they wait for it to be healthy).
+first_wait="${UPDATE_FIRST_WAIT_SECONDS:-600}"
+echo "updater: first check in ${first_wait}s"
+sleep "$first_wait"
 
 while true; do
   if out=$(dc pull --quiet $services 2>&1); then
