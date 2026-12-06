@@ -908,6 +908,7 @@ main.plan-overview { max-width: 1400px; display: grid; grid-template-columns: mi
 .help-body li { margin: 4px 0; }
 .help-tip { position: relative; display: inline-flex; vertical-align: middle; margin-left: 6px; }
 .help-tip > a { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--line); font: 700 11px/1 system-ui, sans-serif; color: var(--muted); text-decoration: none; background: var(--surface); }
+.help-tip > a::before { content: "?"; }
 .help-tip > a:hover, .help-tip > a:focus-visible { color: var(--accent); border-color: var(--accent); }
 .help-tip [role="tooltip"] { position: absolute; z-index: 30; left: 50%; top: calc(100% + 8px); transform: translateX(-50%); width: max-content; max-width: 300px;
   padding: 9px 12px; border-radius: 9px; background: var(--fg); color: var(--bg); font: 400 13px/1.45 system-ui, sans-serif; text-align: left; letter-spacing: 0; text-transform: none;

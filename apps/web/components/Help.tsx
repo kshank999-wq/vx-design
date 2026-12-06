@@ -22,7 +22,7 @@ export function HelpTip({ topic }: { topic: string }) {
   if (!t) return null;
   return (
     <span className="help-tip" data-noread data-testid={`help-tip-${topic}`}>
-      <Link href={`/help/${t.id}`} aria-label={`Help: ${t.title}. ${t.summary}`} aria-describedby={`tip-${t.id}`}>?</Link>
+      <Link href={`/help/${t.id}`} aria-label={`Help: ${t.title}. ${t.summary}`} aria-describedby={`tip-${t.id}`} />
       <span role="tooltip" id={`tip-${t.id}`}>{t.summary} <em>{HELP_TEXT.more} →</em></span>
     </span>
   );

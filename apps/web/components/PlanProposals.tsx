@@ -21,7 +21,7 @@ export async function PlanProposals({ supabase, projectId, canDraft }: { supabas
   if (!pending.length) return null;
   return (
     <section className="card plan-proposals" data-testid="plan-proposals" id="plan-updates">
-      <h2>Proposed plan updates <HelpTip topic="plan-updates" /> <span className="muted small">({pending.length})</span></h2>
+      <h2>Proposed plan updates <span className="muted small">({pending.length})</span><HelpTip topic="plan-updates" /></h2>
       <p className="small muted">Changes the design agent suggested from the chat or from comparing the plan with your concepts. Decide each one here or in the chat: the answer shows everywhere.</p>
       <ul className="list">{pending.map((m) => (
         <li key={m.id}>
