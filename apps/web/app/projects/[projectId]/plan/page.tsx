@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { HelpTip } from "@/components/Help";
 import { notFound } from "next/navigation";
 import { Banner } from "@/components/Banner";
 import { ReadMore } from "@/components/ReadMore";
@@ -71,7 +72,7 @@ export default async function PlanOverviewPage({ params, searchParams }: {
       <div className="plan-main">
         <p className="crumbs"><Link href="/projects">Projects</Link> / <Link href={`/projects/${projectId}`}>{project.name}</Link> /</p>
         <div className="row spread wrap">
-          <h1>Plan v{shown.version} <span className={`pill pill-${shown.status} big`}>{label(shown.status)}</span></h1>
+          <h1>Plan v{shown.version} <span className={`pill pill-${shown.status} big`}>{label(shown.status)}</span> <HelpTip topic="plan-page" /></h1>
           {canApprove && (
             <form action={approvePlanNow.bind(null, projectId, shown.id, true)} data-testid="approve-plan-top">
               <SubmitButton variant="go" pendingText="Approving and starting…">✓ Approve this plan</SubmitButton>

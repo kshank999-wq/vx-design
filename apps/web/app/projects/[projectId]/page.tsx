@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { HelpTip } from "@/components/Help";
 import { notFound, redirect } from "next/navigation";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { StageBar } from "@/components/StageBar";
@@ -213,7 +214,7 @@ export default async function ProjectPage({ params, searchParams }: {
       </>}
       {tab === "requirements" && <>
       <section>
-        <h2>Requirements</h2>
+        <h2>Requirements <HelpTip topic="requirements" /></h2>
         <p className="muted small">
           {counts.total} total · {counts.confirmed} confirmed · {counts.ambiguous} ambiguous · {counts.rejected} rejected.
           Every requirement links to the exact text it came from.

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { HelpTip } from "@/components/Help";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { BoardViewer } from "@/components/BoardViewer";
 import { ZoomImage } from "@/components/ZoomImage";
@@ -108,6 +109,7 @@ export async function DesignViewer({ supabase, projectId, tab, board, base }: {
     <div className="design-viewer" data-testid="design-viewer">
       <nav className="viewer-tabs" aria-label="Design views">
         {TABS.map(([t, label]) => <Link key={t} href={href(t)} className="viewer-tab" aria-current={t === tab ? "page" : undefined}>{label}</Link>)}
+        <HelpTip topic="viewer" />
       </nav>
       {chips.length > 1 && (
         <div className="viewer-boards" aria-label="Choose what to show">

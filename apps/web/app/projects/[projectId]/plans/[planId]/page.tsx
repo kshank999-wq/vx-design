@@ -1,3 +1,4 @@
+import { HelpTip } from "@/components/Help";
 import Link from "next/link";
 import { PlanChangeCard, type ChangeData } from "@/components/PlanChangeCard";
 import { ReadMore } from "@/components/ReadMore";
@@ -171,7 +172,7 @@ export default async function PlanPage({ params, searchParams }: {
       )}
       {(canEdit || canDecide || canApproveNow) && !outdated && (
         <section className="card approval-summary" id="approve-now" data-testid="approval-summary">
-          <h2>What changes if you approve</h2>
+          <h2>What changes if you approve <HelpTip topic="approving-a-plan" /></h2>
           {impact && baseline ? <>
             {impact.review?.summary && <p data-testid="impact-summary">{impact.review.summary}</p>}
             <p>Compared with <strong>plan v{baseline.version}</strong>, the plan the work runs on now:</p>

@@ -63,4 +63,10 @@ Each step: rewrite, show screenshots, adjust after your feedback, keep the e2e t
   brackets (intake, specification, radios, standards, feasibility check), "N of 11 things filled in", "What you've given
   us" and "Recent changes". Overview, set-up and Project inputs each open with one sentence. All the wording is in
   `lib/walkthrough.ts`, ready for translation.
-- [ ] 8–9 as above.
+- [x] 8. Help: **Help** in the top menu opens `/help`: 24 topics in 7 groups, each a page that opens with its
+  one-sentence summary, button names in bold exactly as on screen, related topics, and a search. A small **?**
+  (`<HelpTip topic=… />`) next to the walkthrough, requirements, the plan, plan approval, proposed plan updates, the run's
+  "What you need to do", attempts, a stopped run, questions, To do, every report summary and the design viewer shows
+  the summary on hover or focus and opens the page. Read-aloud skips the tooltips. All wording is in `lib/help.ts`
+  (replacing `docs/help/README.md`), checked against today's button names; `e2e/help-flow.mjs` opens every topic.
+- [ ] 9 as above.

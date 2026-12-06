@@ -895,3 +895,23 @@ main.plan-overview { max-width: 1400px; display: grid; grid-template-columns: mi
 .rs-fix { border-color: #d92d20; background: color-mix(in srgb, #d92d20 7%, var(--surface)); } .rs-fix .rs-badge { background: #d92d20; }
 .rs-todo { margin: 6px 0 0; }
 .rs-tech { margin-top: 18px; font-size: 14px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+
+/* In-app help */
+.help { max-width: 860px; }
+.help-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; margin: 14px 0; }
+.help-groups .card { margin: 0; }
+.help-groups h2 { font-size: 17px; margin: 0 0 8px; }
+.help-list { list-style: none; padding: 0; margin: 0; }
+.help-list li { display: flex; flex-direction: column; gap: 2px; padding: 8px 0; border-top: 1px solid var(--line2); }
+.help-list li:first-child { border-top: 0; }
+.help-body { font-size: 15px; line-height: 1.6; }
+.help-body li { margin: 4px 0; }
+.help-tip { position: relative; display: inline-flex; vertical-align: middle; margin-left: 6px; }
+.help-tip > a { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--line); font: 700 11px/1 system-ui, sans-serif; color: var(--muted); text-decoration: none; background: var(--surface); }
+.help-tip > a:hover, .help-tip > a:focus-visible { color: var(--accent); border-color: var(--accent); }
+.help-tip [role="tooltip"] { position: absolute; z-index: 30; left: 50%; top: calc(100% + 8px); transform: translateX(-50%); width: max-content; max-width: 300px;
+  padding: 9px 12px; border-radius: 9px; background: var(--fg); color: var(--bg); font: 400 13px/1.45 system-ui, sans-serif; text-align: left; letter-spacing: 0; text-transform: none;
+  box-shadow: 0 6px 24px rgb(0 0 0 / .18); opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .12s; }
+.help-tip [role="tooltip"] em { display: block; margin-top: 4px; font-style: normal; opacity: .75; }
+.help-tip:hover [role="tooltip"], .help-tip:focus-within [role="tooltip"] { opacity: 1; visibility: visible; }
+@media (max-width: 640px) { .help-tip [role="tooltip"] { left: auto; right: -8px; transform: none; max-width: 240px; } }

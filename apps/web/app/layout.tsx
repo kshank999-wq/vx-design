@@ -27,6 +27,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     ...(directory ? [{ href: "/suppliers", label: "Suppliers" }] : []),
     ...((invites as unknown[] | null)?.length ? [{ href: "/supplier", label: "Supplier portal" }] : []),
     ...(email ? [{ href: "/account", label: "Account" }] : []),
+    ...(email ? [{ href: "/help", label: "Help" }] : []),
     ...(admin ? [{ href: "/admin/earnings", label: "Admin" }] : []),
   ];
   const initials = (email ?? "").split("@")[0]!.split(/[._-]+/).filter(Boolean).slice(0, 2).map((x) => x[0]!.toUpperCase()).join("") || "?";

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { HelpTip } from "@/components/Help";
 import { AFTER_SETUP, WALK_STEPS, WALK_TEXT } from "@/lib/walkthrough";
 
 /**
@@ -17,7 +18,7 @@ export function Walkthrough({ projectId, stepDone, plan, building, runs }: {
     const s = WALK_STEPS[n - 1]!;
     return (
       <section className="card walkthrough" data-testid="walkthrough" data-step={n}>
-        <p className="eyebrow tech">{WALK_TEXT.heading} · {WALK_TEXT.stepOf(n, of)}</p>
+        <p className="eyebrow tech">{WALK_TEXT.heading} · {WALK_TEXT.stepOf(n, of)} <HelpTip topic="getting-started" /></p>
         <h2 className="walk-title">{s.title}</h2>
         <p>{s.intro}</p>
         <ol className="walk-dots" aria-label={WALK_TEXT.doneOf(stepDone.filter(Boolean).length, of)}>

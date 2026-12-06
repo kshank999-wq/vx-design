@@ -3,6 +3,7 @@
  * technical tables follow underneath, unchanged. Each report type builds its summary from its own numbers (below), so the
  * words always match the detail.
  */
+import { HelpTip } from "@/components/Help";
 export type Level = "good" | "look" | "fix";
 export interface Summary { level: Level; headline: string; points: string[]; todo: string }
 
@@ -14,7 +15,7 @@ const nv = (k: number, one: string, many = `${one}s`) => `${n(k, one, many)} ${k
 export function ReportSummary({ s }: { s: Summary }) {
   return (
     <div className={`report-summary rs-${s.level}`} data-testid="report-summary" data-level={s.level}>
-      <div className="row tight wrap"><span className="rs-badge">{BADGE[s.level]}</span><strong className="rs-headline">{s.headline}</strong></div>
+      <div className="row tight wrap"><span className="rs-badge">{BADGE[s.level]}</span><HelpTip topic="reports" /><strong className="rs-headline">{s.headline}</strong></div>
       {s.points.length > 0 && <ul>{s.points.map((p, i) => <li key={i}>{p}</li>)}</ul>}
       <p className="rs-todo"><strong>What to do:</strong> {s.todo}</p>
     </div>

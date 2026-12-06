@@ -1,3 +1,4 @@
+import { HelpTip } from "@/components/Help";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Banner } from "@/components/Banner";
@@ -40,7 +41,7 @@ export default async function TodoPage({ params, searchParams }: {
       <p className="crumbs no-print"><Link href="/projects">Projects</Link> / <Link href={`/projects/${projectId}`}>{project.name}</Link> /</p>
       <div className="todo-head">
         <div>
-          <h1>To do: files to get</h1>
+          <h1>To do: files to get <HelpTip topic="to-do" /></h1>
           <p className="todo-meta" data-testid="todo-meta"><strong>{project.name}</strong>{plan ? <> · plan v{plan.version}</> : null} · {today} · {open.length} open{closed.length ? `, ${closed.length} done` : ""}</p>
         </div>
         <PrintButton />
