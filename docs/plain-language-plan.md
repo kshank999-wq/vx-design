@@ -79,4 +79,10 @@ Each step: rewrite, show screenshots, adjust after your feedback, keep the e2e t
   button names in English, as they appear. To add a language: add it to `lib/locale.ts` and copy each `*.fr.ts` file.
   `e2e/language-flow.mjs` covers it.
 
-Next: move the rest of each screen's wording into message files, screen by screen (start with `lib/words.ts`, used everywhere).
+Screen-by-screen translation (after step 9):
+- [x] `lib/words.ts` + `lib/messages/words.fr.ts`: plan, step and run states, kinds of work, risk, checks, results and
+  file names, through `words(locale)`; every page that shows them passes the reader's language. Activity-feed lines
+  (`lib/activity.ts`) stay English for now.
+- [x] Project menu (`lib/nav-words.ts`): tabs, grouped pages, badges, alerts.
+- [ ] Rest of the Overview page (tiles, section buttons, Documents/Requirements/Plans/Standards/Team tabs).
+- [ ] Plan pages, run page, workspace, reports, questions, To do, save notices, upload boxes, activity feed.

@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { RUN_STATE } from "@/lib/words";
+import { words } from "@/lib/words";
+import { getLocale } from "@/lib/i18n";
 
-const LABEL = RUN_STATE;
 
 export interface SideRun { id: string; name: string | null; status: string; created_at: string; plan_version: number | null; stop_reason?: string | null; spent?: number | null }
 export interface SideTask { id: string; title: string; status: string; deferred_at: string | null; skipped_at: string | null; blocker_reason: string | null }
@@ -11,9 +11,10 @@ export interface SideLive { task_id: string; title: string; run_id: string }
  * The project's runs and where the work stands, beside any run page: every run (the working one first) with the
  * steps it is working on right now listed under it and what it has spent, and the plan's steps counted by state.
  */
-export function RunsSide({ projectId, currentRunId, runs, tasks, live }: {
+export async function RunsSide({ projectId, currentRunId, runs, tasks, live }: {
   projectId: string; currentRunId: string; runs: SideRun[]; tasks: SideTask[]; live: SideLive[];
 }) {
+  const { RUN_STATE } = words(await getLocale());
   const working = runs.filter((r) => ["pending", "running", "paused"].includes(r.status));
   const rest = runs.filter((r) => !working.includes(r));
   const count = (f: (t: SideTask) => boolean) => tasks.filter(f).length;
@@ -28,7 +29,7 @@ export function RunsSide({ projectId, currentRunId, runs, tasks, live }: {
     ["Not started", count((t) => ["ready", "pending", "blocked"].includes(t.status) && !t.deferred_at && !interrupted(t)), "?tab=tasks"],
   ];
   // A run another run took over is "Replaced", not a failure to deal with.
-  const state = (r: SideRun) => (r.status === "canceled" && /^Replaced by /.test(r.stop_reason ?? "") ? "Replaced" : LABEL[r.status] ?? r.status);
+  const state = (r: SideRun) => (r.status === "canceled" && /^Replaced by /.test(r.stop_reason ?? "") ? "Replaced" : RUN_STATE[r.status] ?? r.status);
   const item = (r: SideRun) => {
     const steps = live.filter((l) => l.run_id === r.id);
     return (

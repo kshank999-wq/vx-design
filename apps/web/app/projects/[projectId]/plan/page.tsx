@@ -5,6 +5,8 @@ import { Banner } from "@/components/Banner";
 import { ReadMore } from "@/components/ReadMore";
 import { SubmitButton } from "@/components/SubmitButton";
 import { requireUser } from "@/lib/auth";
+import { words } from "@/lib/words";
+import { getLocale } from "@/lib/i18n";
 import { approvePlanNow } from "../plans/[planId]/actions";
 
 /**
@@ -63,7 +65,7 @@ export default async function PlanOverviewPage({ params, searchParams }: {
   }
   const steps = byPlan.get(shown.id) ?? [];
   const canApprove = me?.role === "owner" && !!pending && shown.id === pending.id;
-  const label = (s: string) => ({ draft: "Waiting for your approval", awaiting_approval: "Waiting for approval", approved: "In use", superseded: "Replaced" } as Record<string, string>)[s] ?? s;
+  const label = words(await getLocale()).planState;
   const done = steps.filter((t) => t.status === "complete").length;
   const shownChanges = changes.filter((c) => c.version <= shown.version);
 

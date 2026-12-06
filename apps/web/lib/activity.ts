@@ -3,7 +3,10 @@
  * engineers (internal sub-steps, stored scratch files, AI calls, which also carry our cost and must never reach a
  * customer). Anything not recognised is shown as written, so nothing important is lost.
  */
-import { stepState } from "./words";
+import { words } from "./words";
+
+// The activity lines are worded in English for now (see the plan doc); step states use the shared words.
+const { stepState } = words("en");
 
 export interface PlainLine { text: string; tone: "info" | "progress" | "good" | "problem" }
 

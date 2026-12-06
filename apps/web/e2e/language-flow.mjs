@@ -46,7 +46,12 @@ try {
   await main.getByRole("link", { name: "Projets" }).waitFor();
   const walk = page.getByTestId("walkthrough");
   assert.match(await walk.innerText(), /Étape 1 sur 5[\s\S]*Dites-nous ce que vous voulez fabriquer/i);
-  console.log("✓ a French browser gets French straight away: menu, walkthrough, page language");
+  const projectNav = page.getByRole("navigation", { name: "Projet" });
+  for (const name of ["Vue d'ensemble", "Données", "À faire", "Exécutions", "Espace de travail"]) await projectNav.getByRole("link", { name, exact: true }).waitFor();
+  await projectNav.locator("summary", { hasText: "Définir" }).click();
+  await projectNav.getByRole("link", { name: "Configuration guidée" }).waitFor();
+  await projectNav.locator("summary", { hasText: "Définir" }).click();
+  console.log("✓ a French browser gets French straight away: menu, project menu, walkthrough, page language");
   await shot(page, "01-overview-fr");
 
   // The "?" summary is French too, and opens the French topic.

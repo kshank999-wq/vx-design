@@ -21,7 +21,8 @@ import { CostHint } from "@/components/CostHint";
 import { costHistory, estimate } from "@/lib/cost-estimate";
 import { type PlanChange } from "@vx/planning";
 import { plainLog } from "@/lib/activity";
-import { fileName, runState, stepState } from "@/lib/words";
+import { words } from "@/lib/words";
+import { getLocale } from "@/lib/i18n";
 
 export const maxDuration = 120;
 
@@ -39,6 +40,7 @@ export default async function WorkspacePage({ params, searchParams }: {
   params: Promise<{ projectId: string }>;
   searchParams: Promise<{ view?: string; tab?: string; board?: string; error?: string; notice?: string }>;
 }) {
+  const { fileName, runState, stepState } = words(await getLocale());
   const { projectId } = await params;
   const { view, tab, board: boardParam, error, notice } = await searchParams;
   const { supabase, userId } = await requireUser();

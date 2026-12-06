@@ -18,7 +18,7 @@ import { confirmStandard, proposeStandard } from "@/app/knowledge/actions";
 import { LicenseFlag, SourceForm } from "@/components/Knowledge";
 import { APPLICABILITY, type License } from "@/lib/knowledge";
 import { setupState } from "@/lib/setup";
-import { runState } from "@/lib/words";
+import { words } from "@/lib/words";
 import { Walkthrough } from "@/components/Walkthrough";
 import { walkthrough } from "@/lib/walkthrough";
 import { getLocale } from "@/lib/i18n";
@@ -39,9 +39,6 @@ const TABS: [string, string][] = [["overview", "Overview"], ["documents", "Docum
 const PAGE = 50;
 const DOCS_SHOWN = 8;
 
-const STATUS_LABEL: Record<string, string> = {
-  draft: "Draft", awaiting_approval: "Waiting for your OK", approved: "Approved", superseded: "Replaced by a newer version",
-};
 
 const canEditRole = (r: string | undefined) => r === "owner" || r === "engineer";
 
@@ -49,6 +46,7 @@ export default async function ProjectPage({ params, searchParams }: {
   params: Promise<{ projectId: string }>;
   searchParams: Promise<{ error?: string; notice?: string; tab?: string; page?: string; status?: string; q?: string; doc?: string }>;
 }) {
+  const { planState, runState } = words(await getLocale());
   const { projectId } = await params;
   const sp = await searchParams;
   const { error, notice } = sp;
@@ -136,7 +134,7 @@ export default async function ProjectPage({ params, searchParams }: {
           const shown = inUse ?? latestPlan;
           const newer = inUse ? (plans ?? []).filter((p) => p.version > inUse.version && ["draft", "awaiting_approval"].includes(p.status)) : [];
           return <Link className="tile" href={shown ? `/projects/${projectId}/plans/${shown.id}` : `/projects/${projectId}?tab=plans`}><strong>{shown ? `Version ${shown.version}` : "No plan"}</strong> {shown ? (inUse ? "of the plan, in use" : "of the plan") : "yet"}
-            <span className="muted small">{shown ? STATUS_LABEL[shown.status] ?? shown.status : "not made yet"}{newer.length ? ` · ${newer.length === 1 ? "a newer draft" : "newer drafts"} (version ${newer.map((p) => p.version).join(", ")})` : ""}</span></Link>;
+            <span className="muted small">{shown ? planState(shown.status) : "not made yet"}{newer.length ? ` · ${newer.length === 1 ? "a newer draft" : "newer drafts"} (version ${newer.map((p) => p.version).join(", ")})` : ""}</span></Link>;
         })()}
         <Link className="tile" href={`/projects/${projectId}?tab=plans`}><strong>{(runs ?? []).length}</strong> {(runs ?? []).length === 1 ? "run of the work" : "runs of the work"}<span className="muted small">{(runs ?? [])[0] ? `latest: ${runState((runs ?? [])[0]!.status).toLowerCase()}` : "none yet"}</span></Link>
       </div>
@@ -296,7 +294,7 @@ export default async function ProjectPage({ params, searchParams }: {
           {(plans ?? []).map((p) => (
             <li key={p.id}>
               <Link href={`/projects/${projectId}/plans/${p.id}`}><strong>Plan v{p.version}</strong></Link>
-              <span className={`pill pill-${p.status}`}>{STATUS_LABEL[p.status] ?? p.status}</span>
+              <span className={`pill pill-${p.status}`}>{planState(p.status)}</span>
               <span className="muted small"> {(p.generator as { model?: string })?.model}</span>
               {p.summary && <div className="muted small">{p.summary}</div>}
             </li>

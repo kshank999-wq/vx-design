@@ -2,6 +2,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import type { Locale } from "@/lib/locale";
+import { navWords, type NavWords } from "@/lib/nav-words";
 
 export interface NavGroup { label: string; items: { href: string; label: string }[] }
 
@@ -10,7 +12,8 @@ export interface NavGroup { label: string; items: { href: string; label: string 
  * groups as drop-downs. The current page and its group are highlighted; a drop-down closes when another opens or after
  * a click outside it.
  */
-export function ProjectNav({ base, name, groups }: { base: string; name: string; groups: NavGroup[] }) {
+export function ProjectNav({ base, name, groups, locale = "en" }: { base: string; name: string; groups: NavGroup[]; locale?: Locale }) {
+  const T = navWords(locale);
   const path = usePathname();
   const ref = useRef<HTMLElement>(null);
   const here = (href: string) => (href === base ? path === base : path === href || path.startsWith(`${href}/`));
@@ -31,7 +34,7 @@ export function ProjectNav({ base, name, groups }: { base: string; name: string;
     const apply = (b: Badges | null) => {
       if (!b || stop) return;
       // Something new that needs the person: a toast on the page and, if allowed, a desktop notification.
-      const news = alerts(prev.current, b, base);
+      const news = alerts(prev.current, b, base, T);
       prev.current = b;
       setBadges(b);
       if (news.length) {
@@ -55,36 +58,37 @@ export function ProjectNav({ base, name, groups }: { base: string; name: string;
   const [canNotify, setCanNotify] = useState(false);
   useEffect(() => { try { setCanNotify("Notification" in window && Notification.permission === "default"); } catch { /* none */ } }, []);
   // In the order people work: what we are making, the plan, the decisions it needs, the work, the results, the cost.
-  const top = [{ href: base, label: "Overview" }, { href: `${base}/inputs`, label: "Inputs" }, { href: `${base}/plan`, label: "Plan" }, { href: `${base}/questions`, label: "Questions" }, { href: `${base}/todo`, label: "To do" }, { href: `${base}/runs`, label: "Runs" }, { href: `${base}/workspace`, label: "Workspace" }, { href: `${base}/usage`, label: "AI usage" }];
+  const top = ([["overview", ""], ["inputs", "/inputs"], ["plan", "/plan"], ["questions", "/questions"], ["todo", "/todo"], ["runs", "/runs"], ["workspace", "/workspace"], ["usage", "/usage"]] as const)
+    .map(([key, path]) => ({ key, href: `${base}${path}`, label: T.tabs[key] }));
   return (
-    <nav className="project-nav" aria-label="Project" ref={ref} data-testid="project-nav">
+    <nav className="project-nav" aria-label={T.label} ref={ref} data-testid="project-nav">
       <Link href={base} className="pn-name" title={name}>{name}</Link>
       <span className="pn-sep" />
       {top.map((t) => <Link key={t.href} href={t.href} className="pn-item" aria-current={here(t.href) ? "page" : undefined}>{t.label}
-        {t.label === "Plan" && badges?.plan && (
-          <span className="pn-badges" data-testid="plan-badge"><span className="pn-badge pn-badge-wait" title={`Plan v${badges.plan.version} needs you: ${badges.plan.state === "submit" ? "review it and submit it for approval" : "approve it or return it"}`}>
-            plan v{badges.plan.version}: {badges.plan.state === "submit" ? "submit" : "approve"}</span></span>)}
-        {t.label === "Workspace" && (badges?.proposals ?? 0) > 0 && (
-          <span className="pn-badges" data-testid="proposals-badge"><span className="pn-badge pn-badge-wait" title="Plan updates the design agent proposed: decide them at the top of the workspace">{badges!.proposals} plan update{badges!.proposals! > 1 ? "s" : ""}</span></span>)}
-        {t.label === "To do" && (badges?.todos ?? 0) > 0 && (
-          <span className="pn-badges" data-testid="todo-badge"><span className="pn-badge pn-badge-wait" title={`${badges!.todos} file(s) to get for the design`}>{badges!.todos}</span></span>)}
-        {t.label === "Questions" && (badges?.questions ?? 0) > 0 && (
-          <span className="pn-badges" data-testid="questions-badge"><span className="pn-badge pn-badge-wait" title={`${badges!.questions} open question(s) for you`}>{badges!.questions}</span></span>)}
-        {t.label === "Runs" && badges && (badges.running > 0 || badges.problems > 0 || (badges.waiting ?? 0) > 0 || badges.active_runs > 0 || !!badges.stopped) && (
+        {t.key === "plan" && badges?.plan && (
+          <span className="pn-badges" data-testid="plan-badge"><span className="pn-badge pn-badge-wait" title={T.planBadgeTitle(badges.plan.version, badges.plan.state === "submit")}>
+            {T.planBadge(badges.plan.version, badges.plan.state === "submit")}</span></span>)}
+        {t.key === "workspace" && (badges?.proposals ?? 0) > 0 && (
+          <span className="pn-badges" data-testid="proposals-badge"><span className="pn-badge pn-badge-wait" title={T.proposalsTitle}>{T.proposals(badges!.proposals!)}</span></span>)}
+        {t.key === "todo" && (badges?.todos ?? 0) > 0 && (
+          <span className="pn-badges" data-testid="todo-badge"><span className="pn-badge pn-badge-wait" title={T.todosTitle(badges!.todos!)}>{badges!.todos}</span></span>)}
+        {t.key === "questions" && (badges?.questions ?? 0) > 0 && (
+          <span className="pn-badges" data-testid="questions-badge"><span className="pn-badge pn-badge-wait" title={T.questionsTitle(badges!.questions!)}>{badges!.questions}</span></span>)}
+        {t.key === "runs" && badges && (badges.running > 0 || badges.problems > 0 || (badges.waiting ?? 0) > 0 || badges.active_runs > 0 || !!badges.stopped) && (
           <span className="pn-badges" data-testid="runs-badges">
-            {badges.active_runs > (badges.paused_runs ?? 0) && <span className="pn-badge pn-badge-ok" title={`${badges.active_runs - (badges.paused_runs ?? 0)} run(s) going, working on ${badges.running} step(s) now`}>{badges.active_runs - (badges.paused_runs ?? 0) === 1 ? "running" : `${badges.active_runs - (badges.paused_runs ?? 0)} running`}</span>}
-            {(badges.paused_runs ?? 0) > 0 && <span className="pn-badge pn-badge-wait" title="A run is paused: open it to resume">{badges.paused_runs === 1 ? "paused" : `${badges.paused_runs} paused`}</span>}
-            {(badges.waiting ?? 0) > 0 && <span className="pn-badge pn-badge-wait" title={`${badges.waiting} result(s) waiting for your approval`}>{badges.waiting} to approve</span>}
-            {badges.problems > 0 && <span className="pn-badge pn-badge-bad" title={`${badges.problems} step(s) could not finish`}>{badges.problems} problem{badges.problems > 1 ? "s" : ""}</span>}
-            {!!badges.stopped && badges.active_runs === 0 && <span className="pn-badge pn-badge-bad" title={badges.stopped.reason ?? "The run stopped"}>stopped</span>}
+            {badges.active_runs > (badges.paused_runs ?? 0) && <span className="pn-badge pn-badge-ok" title={T.runningTitle(badges.active_runs - (badges.paused_runs ?? 0), badges.running)}>{T.running(badges.active_runs - (badges.paused_runs ?? 0))}</span>}
+            {(badges.paused_runs ?? 0) > 0 && <span className="pn-badge pn-badge-wait" title={T.pausedTitle}>{T.paused(badges.paused_runs ?? 0)}</span>}
+            {(badges.waiting ?? 0) > 0 && <span className="pn-badge pn-badge-wait" title={T.toApproveTitle(badges.waiting ?? 0)}>{T.toApprove(badges.waiting ?? 0)}</span>}
+            {badges.problems > 0 && <span className="pn-badge pn-badge-bad" title={T.problemsTitle(badges.problems)}>{T.problems(badges.problems)}</span>}
+            {!!badges.stopped && badges.active_runs === 0 && <span className="pn-badge pn-badge-bad" title={badges.stopped.reason ?? T.stoppedTitle}>{T.stopped}</span>}
           </span>)}
       </Link>)}
       {canNotify && <button type="button" className="btn-link small pn-notify" onClick={async () => { try { await Notification.requestPermission(); } catch { /* none */ } setCanNotify(false); }}
-        title="Get a desktop notification when a run stops, a result waits for approval or a question comes in">🔔 Turn on alerts</button>}
+        title={T.alertsTitle}>{T.alerts}</button>}
       {toasts.length > 0 && (
         <div className="toasts" role="status" aria-live="polite" data-testid="toasts">{toasts.map((t) => (
           <div key={t.id} className="toast"><Link href={t.href} onClick={() => setToasts((x) => x.filter((y) => y.id !== t.id))}>{t.text}</Link>
-            <button type="button" aria-label="Dismiss" onClick={() => setToasts((x) => x.filter((y) => y.id !== t.id))}>×</button></div>))}</div>
+            <button type="button" aria-label={T.dismiss} onClick={() => setToasts((x) => x.filter((y) => y.id !== t.id))}>×</button></div>))}</div>
       )}
       {groups.map((g) => {
         const active = g.items.some((i) => here(i.href));
@@ -106,16 +110,16 @@ interface Badges {
 }
 
 /** What changed since the last look that a person should act on. Nothing on the first look (the badges show that). */
-function alerts(before: Badges | null, now: Badges, base: string): { text: string; href: string }[] {
+function alerts(before: Badges | null, now: Badges, base: string, T: NavWords): { text: string; href: string }[] {
   if (!before) return [];
   const out: { text: string; href: string }[] = [];
-  if (now.stopped && now.stopped.id !== before.stopped?.id) out.push({ text: `The run stopped: ${now.stopped.reason ?? "it needs you"}`, href: `${base}/runs/${now.stopped.id}` });
-  if (now.problems > before.problems) out.push({ text: `${now.problems - before.problems} step(s) could not finish`, href: `${base}/runs` });
-  if ((now.waiting ?? 0) > (before.waiting ?? 0)) out.push({ text: `${(now.waiting ?? 0) - (before.waiting ?? 0)} result(s) waiting for your approval`, href: `${base}/runs` });
-  if ((now.questions ?? 0) > (before.questions ?? 0)) out.push({ text: `${(now.questions ?? 0) - (before.questions ?? 0)} new question(s) for you`, href: `${base}/questions` });
-  if ((now.todos ?? 0) > (before.todos ?? 0)) out.push({ text: `${(now.todos ?? 0) - (before.todos ?? 0)} new file(s) to get on your to-do list`, href: `${base}/todo` });
-  if ((now.proposals ?? 0) > (before.proposals ?? 0)) out.push({ text: "The design agent proposed a plan update", href: `${base}/workspace#plan-updates` });
-  if (now.plan && now.plan.id !== before.plan?.id) out.push({ text: `Plan v${now.plan.version} needs you: ${now.plan.state === "submit" ? "submit it for approval" : "approve it"}`, href: `${base}/plan` });
-  if ((now.paused_runs ?? 0) > (before.paused_runs ?? 0)) out.push({ text: "A run was paused", href: `${base}/runs` });
+  if (now.stopped && now.stopped.id !== before.stopped?.id) out.push({ text: T.aRunStopped(now.stopped.reason), href: `${base}/runs/${now.stopped.id}` });
+  if (now.problems > before.problems) out.push({ text: T.newProblems(now.problems - before.problems), href: `${base}/runs` });
+  if ((now.waiting ?? 0) > (before.waiting ?? 0)) out.push({ text: T.newWaiting((now.waiting ?? 0) - (before.waiting ?? 0)), href: `${base}/runs` });
+  if ((now.questions ?? 0) > (before.questions ?? 0)) out.push({ text: T.newQuestions((now.questions ?? 0) - (before.questions ?? 0)), href: `${base}/questions` });
+  if ((now.todos ?? 0) > (before.todos ?? 0)) out.push({ text: T.newTodos((now.todos ?? 0) - (before.todos ?? 0)), href: `${base}/todo` });
+  if ((now.proposals ?? 0) > (before.proposals ?? 0)) out.push({ text: T.newProposal, href: `${base}/workspace#plan-updates` });
+  if (now.plan && now.plan.id !== before.plan?.id) out.push({ text: T.planNeedsYou(now.plan.version, now.plan.state === "submit"), href: `${base}/plan` });
+  if ((now.paused_runs ?? 0) > (before.paused_runs ?? 0)) out.push({ text: T.runPaused, href: `${base}/runs` });
   return out;
 }

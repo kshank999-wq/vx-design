@@ -4,7 +4,8 @@ import { CsvTable, DesignView, DrcView, ErcView, EvidenceView, FabCheckView, Fit
 import { BoardViewer } from "@/components/BoardViewer";
 import { PowerView } from "@/components/PowerView";
 import { requireUser } from "@/lib/auth";
-import { fileName, check as checkName, result as resultName } from "@/lib/words";
+import { words } from "@/lib/words";
+import { getLocale } from "@/lib/i18n";
 import { plainCheck } from "@/lib/plain-checks";
 
 const MAX_INLINE = 2 * 1024 * 1024;
@@ -13,6 +14,7 @@ export default async function ArtifactVersionPage({ params, searchParams }: {
   params: Promise<{ projectId: string; versionId: string }>;
   searchParams: Promise<{ embed?: string }>;
 }) {
+  const { fileName, check: checkName, result: resultName } = words(await getLocale());
   const { projectId, versionId } = await params;
   const embed = (await searchParams).embed === "1";
   const { supabase } = await requireUser();

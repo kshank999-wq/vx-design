@@ -2,7 +2,8 @@ import { HelpTip } from "@/components/Help";
 import Link from "next/link";
 import { PlanChangeCard, type ChangeData } from "@/components/PlanChangeCard";
 import { ReadMore } from "@/components/ReadMore";
-import { risk, runState, stepState, work } from "@/lib/words";
+import { words } from "@/lib/words";
+import { getLocale } from "@/lib/i18n";
 import { proposalStates } from "@/lib/plan-proposals";
 import { reviewPlanImpact } from "@/lib/plan-impact";
 import { STAGE_NAME, STAGES, type Stage } from "@/lib/stages";
@@ -22,14 +23,12 @@ interface Generator { model?: string; offline?: boolean; prompt_version?: string
   revision?: { from_version: number; changed: string[]; added: string[]; removed: { key: string; reason: string }[]; new_requirements: number } }
 interface Req { id: string; ref_code: string; text: string; source_section: string | null; source_excerpt: string | null; status: string }
 
-const STATUS_LABEL: Record<string, string> = {
-  draft: "Draft: not in use yet", awaiting_approval: "Waiting for approval", approved: "In use", superseded: "Replaced by a newer version",
-};
 
 export default async function PlanPage({ params, searchParams }: {
   params: Promise<{ projectId: string; planId: string }>;
   searchParams: Promise<{ error?: string; notice?: string }>;
 }) {
+  const { planState, risk, runState, stepState, work } = words(await getLocale());
   const { projectId, planId } = await params;
   const { error, notice } = await searchParams;
   const { supabase, userId } = await requireUser();
@@ -126,7 +125,7 @@ export default async function PlanPage({ params, searchParams }: {
       <div className="row spread">
         <h1>Plan v{plan.version}</h1>
         {canApproveNow && <a className="btn btn-go" href="#approve-now" data-testid="approve-jump">✓ Approve this plan</a>}
-        <span className={`pill pill-${plan.status} big`}>{STATUS_LABEL[plan.status] ?? plan.status}</span>
+        <span className={`pill pill-${plan.status} big`}>{planState(plan.status)}</span>
       </div>
       <Banner error={error} notice={notice} />
       {inUse && plan.status !== "approved" && (

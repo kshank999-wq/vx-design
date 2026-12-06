@@ -3,7 +3,8 @@ import { HelpTip } from "@/components/Help";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { BoardViewer } from "@/components/BoardViewer";
 import { ZoomImage } from "@/components/ZoomImage";
-import { fileName } from "@/lib/words";
+import { words } from "@/lib/words";
+import { getLocale } from "@/lib/i18n";
 
 /**
  * The workspace's design viewer, in tabs like a CAD tool: Files, Schematic, Layout, 3D view and Concepts. Each circuit
@@ -20,6 +21,7 @@ interface Out { id: string; name: string; suffix: string; key: string; status: s
 export async function DesignViewer({ supabase, projectId, tab, board, base }: {
   supabase: SupabaseClient; projectId: string; tab: ViewerTab; board?: string; base: string;
 }) {
+  const { fileName } = words(await getLocale());
   const { data: rows } = await supabase.from("artifact_versions")
     .select("id, status, validated_at, storage_path, created_at, summary, artifacts(name), tasks:produced_by_task_id(key, title, board)")
     .eq("project_id", projectId).neq("status", "superseded").order("created_at", { ascending: false }).limit(1500);

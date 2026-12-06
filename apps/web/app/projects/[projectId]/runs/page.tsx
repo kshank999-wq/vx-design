@@ -1,11 +1,11 @@
 import Link from "next/link";
-import { RUN_STATE } from "@/lib/words";
+import { words } from "@/lib/words";
+import { getLocale } from "@/lib/i18n";
 import { SubmitButton } from "@/components/SubmitButton";
 import { requireUser } from "@/lib/auth";
 import { runLabel, runNumbers } from "@/lib/run-label";
 import { restartRun } from "./[runId]/actions";
 
-const LABEL = RUN_STATE;
 const GOING = ["pending", "running", "paused"];
 
 /**
@@ -13,6 +13,7 @@ const GOING = ["pending", "running", "paused"];
  * run that is not going can be restarted from here once its problem is dealt with.
  */
 export default async function RunsPage({ params }: { params: Promise<{ projectId: string }> }) {
+  const { RUN_STATE } = words(await getLocale());
   const { projectId } = await params;
   const { supabase, userId } = await requireUser();
   const [{ data: runs }, { data: me }] = await Promise.all([
@@ -50,7 +51,7 @@ export default async function RunsPage({ params }: { params: Promise<{ projectId
                 <div className="row tight wrap">
                   <span className={`run-light run-light-${replaced(r) ? "replaced" : r.status}`} aria-hidden="true" />
                   <strong><Link href={`/projects/${projectId}/runs/${r.id}`}>{label(r)}</Link></strong>
-                  <span className={`pill pill-${replaced(r) ? "replaced" : r.status}`}>{replaced(r) ? "Replaced" : LABEL[r.status] ?? r.status}</span>
+                  <span className={`pill pill-${replaced(r) ? "replaced" : r.status}`}>{replaced(r) ? "Replaced" : RUN_STATE[r.status] ?? r.status}</span>
                   <span className="small muted">plan v{(r.plans as unknown as { version: number }).version} · started {new Date(r.created_at).toLocaleString("en-US")} · ${spent(r.id).toFixed(2)} of ${Number(r.max_ai_spend_usd).toFixed(0)} AI</span>
                 </div>
                 {going && <p className="small" style={{ margin: "6px 0 0" }}>{workingOn(r.id).length ? <>Working on: <strong>{workingOn(r.id).join(", ")}</strong></> : r.status === "pending" ? "Starting…" : "Between steps."}</p>}

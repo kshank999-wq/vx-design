@@ -4,6 +4,8 @@ import { LiveRunStrip } from "@/components/LiveRunStrip";
 import { requireUser } from "@/lib/auth";
 import { ChatDock } from "@/components/ChatDock";
 import { sendMessage } from "./workspace/actions";
+import { getLocale } from "@/lib/i18n";
+import { navWords } from "@/lib/nav-words";
 
 /** Every project page gets the project menu (staff only: clients work in the workspace). */
 export default async function ProjectLayout({ children, params }: { children: React.ReactNode; params: Promise<{ projectId: string }> }) {
@@ -17,17 +19,19 @@ export default async function ProjectLayout({ children, params }: { children: Re
   const proposals = await proposalStates(supabase, projectId, msgs ?? []);
   if (!project || !me || me.role === "client") return <>{children}</>;
   const b = `/projects/${projectId}`;
+  const locale = await getLocale();
+  const { groups: G, items: I } = navWords(locale);
   const staff = me.role !== "viewer";
   const groups: NavGroup[] = [
-    { label: "Define", items: [{ href: `${b}/setup`, label: "Guided setup" }, { href: `${b}/risks`, label: "Intake and risks" }, { href: `${b}/wizard`, label: "Requirement wizard" },
-      { href: `${b}/concepts`, label: "Concepts" }, { href: `${b}/trades`, label: "Trade studies" }, { href: `${b}/build-vs-buy`, label: "Build vs buy" }, { href: `${b}/stages`, label: "Stages" }] },
-    { label: "Design", items: [{ href: `${b}/mechanical`, label: "Mechanical checks" }, { href: `${b}/models`, label: "3D model library" },
-      ...(staff ? [{ href: `${b}/flux`, label: "Import existing designs" }, { href: `${b}/optimize`, label: "Optimize" }] : [])] },
-    { label: "Make", items: [...(staff ? [{ href: `${b}/manufacturing`, label: "Manufacturing routes" }, { href: `${b}/assembly`, label: "Assembly instructions" },
-      { href: `${b}/dfm`, label: "Manufacturing fit" }, { href: `${b}/rfqs`, label: "RFQs" }] : []),
-      { href: `${b}/releases`, label: "Releases" }, { href: `${b}/production`, label: "Production" }, { href: `${b}/inspection`, label: "Inspection plans" }] },
-    { label: "Prove", items: [{ href: `${b}/validation`, label: "Validation" }, { href: `${b}/compliance`, label: "Compliance" }, { href: `${b}/lifecycle`, label: "Lifecycle" }] },
+    { label: G.define, items: [{ href: `${b}/setup`, label: I.setup }, { href: `${b}/risks`, label: I.risks }, { href: `${b}/wizard`, label: I.wizard },
+      { href: `${b}/concepts`, label: I.concepts }, { href: `${b}/trades`, label: I.trades }, { href: `${b}/build-vs-buy`, label: I.buy }, { href: `${b}/stages`, label: I.stages }] },
+    { label: G.design, items: [{ href: `${b}/mechanical`, label: I.mechanical }, { href: `${b}/models`, label: I.models },
+      ...(staff ? [{ href: `${b}/flux`, label: I.flux }, { href: `${b}/optimize`, label: I.optimize }] : [])] },
+    { label: G.make, items: [...(staff ? [{ href: `${b}/manufacturing`, label: I.manufacturing }, { href: `${b}/assembly`, label: I.assembly },
+      { href: `${b}/dfm`, label: I.dfm }, { href: `${b}/rfqs`, label: I.rfqs }] : []),
+      { href: `${b}/releases`, label: I.releases }, { href: `${b}/production`, label: I.production }, { href: `${b}/inspection`, label: I.inspection }] },
+    { label: G.prove, items: [{ href: `${b}/validation`, label: I.validation }, { href: `${b}/compliance`, label: I.compliance }, { href: `${b}/lifecycle`, label: I.lifecycle }] },
   ];
-  return <><ProjectNav base={b} name={project.name} groups={groups} /><LiveRunStrip projectId={projectId} />{children}
+  return <><ProjectNav base={b} name={project.name} groups={groups} locale={locale} /><LiveRunStrip projectId={projectId} />{children}
     <ChatDock projectId={projectId} messages={msgs ?? []} action={sendMessage.bind(null, projectId, null)} proposals={proposals} canDraft={me.role === "owner" || me.role === "engineer"} /></>;
 }

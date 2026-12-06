@@ -1,6 +1,7 @@
 import { HelpTip } from "@/components/Help";
 import Link from "next/link";
-import { RUN_STATE, fileName, result, risk, stepState, work } from "@/lib/words";
+import { words } from "@/lib/words";
+import { getLocale } from "@/lib/i18n";
 import { proposalStates } from "@/lib/plan-proposals";
 import { ReadMore } from "@/components/ReadMore";
 import { SectionTabs } from "@/components/SectionTabs";
@@ -32,7 +33,6 @@ interface Report {
   next_steps: string[];
 }
 
-const RUN_LABEL = RUN_STATE;
 const EXEC_STATE: Record<string, string> = { queued: "waiting to start", running: "working", succeeded: "finished", failed: "didn't finish", canceled: "stopped",
   timed_out: "took too long", interrupted: "paused, will carry on" };
 const EVIDENCE: Record<string, string> = {
@@ -56,6 +56,7 @@ export default async function RunPage({ params, searchParams }: {
   params: Promise<{ projectId: string; runId: string }>;
   searchParams: Promise<{ error?: string; notice?: string; guide?: string }>;
 }) {
+  const { RUN_STATE, fileName, result, risk, stepState, work } = words(await getLocale());
   const { projectId, runId } = await params;
   const { error, notice, guide } = await searchParams;
   const { supabase, userId } = await requireUser();
@@ -215,7 +216,7 @@ export default async function RunPage({ params, searchParams }: {
         <div className="run-title">
           <span className={`run-light run-light-${isReplaced ? "replaced" : run.status}`} aria-hidden="true" />
           <h1>{label(run)}</h1>
-          <span className={`run-state run-state-${isReplaced ? "replaced" : run.status}`} data-testid="run-status">{isReplaced ? "Replaced" : RUN_LABEL[run.status] ?? run.status}</span>
+          <span className={`run-state run-state-${isReplaced ? "replaced" : run.status}`} data-testid="run-status">{isReplaced ? "Replaced" : RUN_STATE[run.status] ?? run.status}</span>
         </div>
         <div className="row">
           {/* The page refreshes itself only while this run is working (or has not written its report yet). */}
