@@ -83,7 +83,7 @@ try {
   console.log("✓ power page: tree, findings, battery runtime, basis of every number");
 
   await page.goto(`${BASE}/projects/${project.id}/runs/${runId}`);
-  await page.locator(".approval[data-task=power-budget]").getByRole("button", { name: "Approve and commit" }).click();
+  await page.locator(".approval[data-task=power-budget]").getByRole("button", { name: "Approve", exact: true }).click();
   await page.getByText("Approved: outputs committed").waitFor();
   const { data: versions } = await admin.from("artifact_versions").select("status, artifacts(kind)").eq("produced_by_task_id", (await task()).id);
   assert.equal(versions.length, 1);

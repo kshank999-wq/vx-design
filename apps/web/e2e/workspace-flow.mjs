@@ -110,6 +110,14 @@ try {
   await q.getByTestId("read-aloud").waitFor();   // read-aloud is offered wherever the browser can speak
   const hasDictation = await cpage.evaluate(() => "webkitSpeechRecognition" in window || "SpeechRecognition" in window);
   assert.equal(await q.getByTestId("dictate").count(), hasDictation ? 2 : 0, "dictation (for asking and for answering) offered only where the browser supports it");
+  // "Explain what each choice leads to": one plain sentence per choice, stored on the question.
+  assert.equal(await q.getByTestId("choice-effect").count(), 0);
+  await q.getByRole("button", { name: "Explain what each choice leads to" }).click();
+  await cpage.getByText("Each choice now says what it leads to.").waitFor();
+  const effects = await cpage.getByTestId("question").getByTestId("choice-effect").allInnerTexts();
+  assert.equal(effects.length, 2, "one sentence per choice");
+  assert.match(effects[0], /recommends/);
+  assert.equal(await cpage.getByTestId("question").getByRole("button", { name: "Explain what each choice leads to" }).count(), 0, "asked once");
   await shot(cpage, "client-questions");
   // "I have a question about this": asked before answering, explained under the question, nothing answered yet.
   const ask = q.getByTestId("ask-about");

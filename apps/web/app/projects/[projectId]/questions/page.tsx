@@ -4,12 +4,12 @@ import { notFound } from "next/navigation";
 import { Banner } from "@/components/Banner";
 import { SubmitButton } from "@/components/SubmitButton";
 import { requireUser } from "@/lib/auth";
-import { acceptAllRecommendations, answerQuestion, askAboutQuestion } from "./actions";
+import { acceptAllRecommendations, answerQuestion, askAboutQuestion, explainChoices } from "./actions";
 import { QREF_RE, askedPart } from "@/lib/question-ref";
 import { DictateButton, ReadAloud } from "@/components/VoiceTools";
 
 interface Q {
-  id: string; question: string; why: string | null; recommendation: string; options: string[] | null; status: string;
+  id: string; question: string; why: string | null; recommendation: string; options: string[] | null; option_effects: string[] | null; status: string;
   answer: string | null; answered_at: string | null; created_at: string; tasks: { title: string } | null;
 }
 
@@ -23,7 +23,7 @@ export default async function QuestionsPage({ params, searchParams }: {
     supabase.from("projects").select("name").eq("id", projectId).maybeSingle(),
     supabase.from("project_members").select("role").eq("project_id", projectId).eq("user_id", userId).maybeSingle(),
     supabase.from("runs").select("id, status, name").eq("project_id", projectId).order("created_at", { ascending: false }).limit(1),
-    supabase.from("project_questions").select("id, question, why, recommendation, options, status, answer, answered_at, created_at, tasks(title)")
+    supabase.from("project_questions").select("id, question, why, recommendation, options, option_effects, status, answer, answered_at, created_at, tasks(title)")
       .eq("project_id", projectId).order("created_at"),
   ]);
   if (!project) notFound();
@@ -57,7 +57,7 @@ export default async function QuestionsPage({ params, searchParams }: {
         <>
           <div className="card row spread q-summary">
             <span><strong>{open.length} open question{open.length > 1 ? "s" : ""}</strong> from {groups.size} step{groups.size > 1 ? "s" : ""}{done.length ? ` · ${done.length} already answered` : ""}</span>
-            {canAnswer && <form action={acceptAllRecommendations.bind(null, projectId)}><SubmitButton variant="secondary" pendingText="Saving…">Accept all recommendations</SubmitButton></form>}
+            {canAnswer && <form action={acceptAllRecommendations.bind(null, projectId)}><SubmitButton variant="secondary" pendingText="Saving…">Use all the recommendations</SubmitButton></form>}
           </div>
           {[...groups].map(([step, list]) => (
             <section key={step} className="q-group">
@@ -67,7 +67,7 @@ export default async function QuestionsPage({ params, searchParams }: {
                   <div className="q-num">{i + 1}</div>
                   <div className="q-body">
                     <div className="row spread q-head"><h3>{q.question}</h3>
-                      <ReadAloud text={`${q.question} ${q.why ? `Why it matters: ${q.why}` : ""} VX Design recommends: ${q.recommendation}.${(q.options ?? []).length ? ` Your choices are: ${q.options!.join("; ")}.` : ""}`} /></div>
+                      <ReadAloud text={`${q.question} ${q.why ? `Why it matters: ${q.why}` : ""} VX Design recommends: ${q.recommendation}.${(q.options ?? []).length ? ` Your choices are: ${q.options!.map((o, k) => `${o}${q.option_effects?.[k] ? `: ${q.option_effects[k]}` : ""}`).join("; ")}.` : ""}`} /></div>
                     {q.why && <p className="q-why"><strong>Why it matters:</strong> {q.why}</p>}
                     <div className="q-rec" data-testid="recommendation"><span className="q-rec-badge">★ Recommended</span><p>{q.recommendation}</p>
                       <p className="small muted">VX Design follows this until you answer.</p></div>
@@ -94,9 +94,15 @@ export default async function QuestionsPage({ params, searchParams }: {
                     {canAnswer ? (
                       <form className="stack" action={answerQuestion.bind(null, projectId, q.id)}>
                         {(q.options ?? []).length > 0 && (
-                          <div className="q-options">{q.options!.map((o) => (
-                            <button key={o} type="submit" name="answer" value={o} className={`btn ${o === q.options![0] ? "q-opt-rec" : "btn-secondary"}`}>{o === q.options![0] ? `★ ${o}` : o}</button>
-                          ))}</div>
+                          <>
+                            <p className="small"><strong>Pick one.</strong> {(q.option_effects ?? []).length ? "Each choice says what it leads to." : ""}</p>
+                            <ul className="q-choices" data-testid="choices">{q.options!.map((o, k) => (
+                              <li key={o} className={k === 0 ? "q-choice q-choice-rec" : "q-choice"}>
+                                <button type="submit" name="answer" value={o} className={`btn ${k === 0 ? "q-opt-rec" : "btn-secondary"}`}>{k === 0 ? `★ ${o}` : o}</button>
+                                {q.option_effects?.[k] && <span className="q-effect" data-testid="choice-effect">{q.option_effects[k]}</span>}
+                              </li>
+                            ))}</ul>
+                          </>
                         )}
                         <div className="row tight wrap">
                           <textarea id={`answer-${q.id}`} name="custom" rows={2} placeholder="Or type or dictate your own answer" aria-label={`Your answer to: ${q.question}`} className="q-input" />
@@ -107,10 +113,16 @@ export default async function QuestionsPage({ params, searchParams }: {
                         </div>
                         <div className="row tight wrap small">
                           <SubmitButton variant="secondary" name="answer" value="__recommended" pendingText="Saving…">Use the recommendation</SubmitButton>
-                          <SubmitButton variant="secondary" name="answer" value="__dismiss" pendingText="Saving…">Not relevant</SubmitButton>
+                          <SubmitButton variant="secondary" name="answer" value="__dismiss" pendingText="Saving…">This doesn&apos;t apply</SubmitButton>
                         </div>
                       </form>
                     ) : <p className="small muted">The project owner answers this.</p>}
+                    {canAnswer && (q.options ?? []).length > 0 && !(q.option_effects ?? []).length && (
+                      <form action={explainChoices.bind(null, projectId, q.id)} className="q-explain">
+                        <SubmitButton variant="secondary" pendingText="Explaining…">Explain what each choice leads to</SubmitButton>
+                        <span className="small muted"> The design agent adds one sentence per choice: what changes, and the effect on cost and time.</span>
+                      </form>
+                    )}
                   </div>
                 </article>
               ))}

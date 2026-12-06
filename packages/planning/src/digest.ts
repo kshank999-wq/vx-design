@@ -7,7 +7,7 @@
 import { z } from "zod";
 import type { LanguageModel, Usage } from "./llm/model.ts";
 
-export const DIGEST_PROMPT_VERSION = "digest-v2";
+export const DIGEST_PROMPT_VERSION = "digest-v3";
 export const DIGEST_MODEL = "claude-haiku-5-5";
 
 export const TaskDigest = z.object({
@@ -17,6 +17,7 @@ export const TaskDigest = z.object({
     why: z.string().describe("One sentence: why it matters, in everyday language"),
     recommendation: z.string().describe("What VX Design recommends and will assume until answered"),
     options: z.array(z.string()).describe("2-4 short answer choices, the recommendation first"),
+    option_effects: z.array(z.string()).default([]).describe("For each option, in the same order: one plain sentence on what happens if the owner picks it (what changes in the product, and roughly how it affects cost or time); no jargon"),
   })).max(3).describe("Only real owner decisions raised by this work; engineering details are VX Design's job, not questions. Usually none."),
   file_requests: z.array(z.object({
     kind: z.enum(["datasheet", "3d_model", "drawing", "other"]),
@@ -42,7 +43,7 @@ const SYSTEM = `You explain an engineering team's finished work to the product's
 
 If this work lacked a document or file that a manufacturer publishes (a part's datasheet, a mechanical drawing, or a 3D STEP model; ask for 3D models only for parts whose shape decides how the casing fits: connectors, switches and buttons, the battery, the display, modules, card slots, never for resistors, capacitors or chips in standard packages, which already have accurate models), and it is not among the owner's inputs listed in the product description, add it to file_requests so the owner can download it: say exactly which part and file, why it helps, and where on the manufacturer's site to find it. Never ask for a file the inputs already list.
 
-Then raise only the questions that are genuinely the owner's to decide (preferences, priorities, budget, markets, features) and that this work brought up; engineering choices are the team's and are never questions. Each needs a recommendation the team will follow until the owner answers. Do not repeat questions already answered. Most tasks raise none.`;
+Then raise only the questions that are genuinely the owner's to decide (preferences, priorities, budget, markets, features) and that this work brought up; engineering choices are the team's and are never questions. Each needs a recommendation the team will follow until the owner answers, and for every choice one plain sentence on what happens if it is picked (what changes, and roughly the effect on cost or time). Do not repeat questions already answered. Most tasks raise none.`;
 
 export function renderDigestPrompt(i: DigestInput): string {
   const checks = i.checks.map((c) => `- ${c.result}: ${c.summary}`).join("\n") || "- (no automatic checks for this step)";

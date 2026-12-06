@@ -320,7 +320,7 @@ export class WorkerDb {
   }
 
   /** The everyday-language summary of an execution and the owner questions it raised (new ones only). */
-  async saveDigest(executionId: string, projectId: string, taskId: string, d: { summary: string; questions: { question: string; why: string; recommendation: string; options: string[] }[];
+  async saveDigest(executionId: string, projectId: string, taskId: string, d: { summary: string; questions: { question: string; why: string; recommendation: string; options: string[]; option_effects?: string[] }[];
                    file_requests?: { kind: string; mpn: string | null; manufacturer: string | null; title: string; why: string; where_to_look: string }[] }): Promise<void> {
     const { error } = await this.client.from("executions").update({ plain_summary: d.summary.slice(0, 2000) }).eq("id", executionId);
     if (error) throw new Error(`digest: ${error.message}`);
@@ -341,6 +341,7 @@ export class WorkerDb {
     const rows = d.questions.filter((q) => q.question.trim().length >= 3 && !seen.has(norm(q.question))).map((q) => ({
       project_id: projectId, task_id: taskId, execution_id: executionId, question: q.question.slice(0, 600), why: q.why.slice(0, 600),
       recommendation: q.recommendation.slice(0, 600) || "Follow the team's default.", options: q.options.slice(0, 4).map((o) => o.slice(0, 120)),
+      option_effects: (q.option_effects ?? []).slice(0, Math.min(4, q.options.length)).map((e) => e.slice(0, 400)),
     }));
     if (rows.length) {
       const { error: e2 } = await this.client.from("project_questions").insert(rows);

@@ -122,7 +122,7 @@ try {
   console.log("✓ project, ERC report and component evidence pages render");
 
   await page.goto(runUrl);
-  await page.locator(".approval[data-task=schematic]").getByRole("button", { name: "Approve and commit" }).click();
+  await page.locator(".approval[data-task=schematic]").getByRole("button", { name: "Approve", exact: true }).click();
   await page.getByText("Approved: outputs committed").waitFor();
   const { data: versions } = await admin.from("artifact_versions").select("status").eq("project_id", project.id);
   assert.equal(versions.length, 8);

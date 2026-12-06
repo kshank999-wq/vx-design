@@ -486,15 +486,22 @@ export default async function RunPage({ params, searchParams }: {
                     {v.summary && <span className="muted"> — {v.summary}</span>}
                   </li>
                 ))}</ul>
-                {canDecide && (
+                {canDecide && (() => {
+                  const next = (depRows ?? []).filter((d) => d.depends_on_task_id === t.id).map((d) => (tasks ?? []).find((x) => x.id === d.task_id)?.title).filter(Boolean);
+                  return (
                   <form className="stack" action={decideTask.bind(null, projectId, runId, t.id, true)}>
-                    <label>Note<textarea name="note" rows={2} placeholder="Required when returning the task" /></label>
+                    <ul className="small decide-effects" data-testid="decide-effects">
+                      <li><strong>Approve:</strong> this result is kept as final{next.length ? ` and ${next.length === 1 ? "the next step" : `the ${next.length} steps`} that build on it can start (${next.join(", ")})` : ""}.</li>
+                      <li><strong>Send back:</strong> the step is done again with your note in mind; this takes another try and a little more AI use, and nothing that builds on it starts until then.</li>
+                    </ul>
+                    <label>Your note<textarea name="note" rows={2} placeholder="Needed if you send it back: what should change?" /></label>
                     <div className="row">
-                      <SubmitButton pendingText="Approving…">Approve and commit</SubmitButton>
-                      <SubmitButton variant="danger" formAction={decideTask.bind(null, projectId, runId, t.id, false)} pendingText="Returning…">Return for rework</SubmitButton>
+                      <SubmitButton pendingText="Approving…">Approve</SubmitButton>
+                      <SubmitButton variant="danger" formAction={decideTask.bind(null, projectId, runId, t.id, false)} pendingText="Sending back…">Send back with a note</SubmitButton>
                     </div>
                   </form>
-                )}
+                  );
+                })()}
               </div>
             );
           })}

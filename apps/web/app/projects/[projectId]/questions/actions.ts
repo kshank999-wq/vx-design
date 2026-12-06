@@ -4,6 +4,9 @@ import { redirect } from "next/navigation";
 import { fail, requireUser } from "@/lib/auth";
 import { askAndPost } from "@/lib/chat";
 import { QREF } from "@/lib/question-ref";
+import { z } from "zod";
+import { ClaudeModel, MeteredModel } from "@vx/planning";
+import { projectCostSink, projectSpendGuard } from "@/lib/model";
 
 /** Answers a question raised by finished work: one of its choices, a written answer, the recommendation, or set aside. */
 export async function answerQuestion(projectId: string, questionId: string, form: FormData) {
@@ -59,4 +62,44 @@ export async function askAboutQuestion(projectId: string, questionId: string, fo
   if (err) fail(path, err);
   revalidatePath(path);
   redirect(`${path}?notice=${encodeURIComponent("Answered below the question.")}#q-${questionId}`);
+}
+
+const Effects = z.object({ effects: z.array(z.string().describe("One plain sentence: what happens if the owner picks this choice, and roughly the effect on cost or time")) });
+
+/**
+ * "Explain the choices": for a question raised before choices came with their effects, the design agent writes one
+ * plain sentence per choice (what happens if you pick it, cost and time). Stored on the question, so it is asked once.
+ */
+export async function explainChoices(projectId: string, questionId: string) {
+  const path = `/projects/${projectId}/questions`;
+  const { supabase } = await requireUser();
+  const [{ data: q }, { data: project }] = await Promise.all([
+    supabase.from("project_questions").select("id, question, why, recommendation, options, status").eq("id", questionId).eq("project_id", projectId).maybeSingle(),
+    supabase.from("projects").select("name, description").eq("id", projectId).maybeSingle(),
+  ]);
+  if (!q) fail(path, "That question was not found.");
+  const options = (q.options as string[] | null) ?? [];
+  if (!options.length) fail(path, "This question has no choices to explain; ask about it instead.");
+  let effects: string[];
+  if (process.env.VX_LLM === "offline" || !process.env.ANTHROPIC_API_KEY) {
+    effects = options.map((o, i) => i === 0 ? "This is what VX Design recommends, so the work already follows it: nothing changes."
+      : `The steps after your answer follow "${o}" instead of the recommendation; earlier finished work stays as it is.`);
+  } else {
+    try {
+      const model = new MeteredModel(new ClaudeModel({ effort: "low", maxTokens: 1500, model: process.env.VX_ASSISTANT_MODEL }), projectCostSink(projectId), projectSpendGuard(projectId));
+      const { output } = await model.generate({
+        purpose: "question_choices",
+        system: "You explain a product decision to its owner, who is usually not an engineer. For each choice, in the given order, write one short plain sentence: what happens to the product if they pick it, and roughly how it affects cost or time (say 'about the same' when it does not). No jargon, no prices you cannot know.",
+        messages: [{ role: "user", content: `Product: ${project?.name ?? ""}. ${project?.description ?? ""}\n\nQuestion: ${q.question}\nWhy it matters: ${q.why ?? ""}\nRecommended: ${q.recommendation}\nChoices:\n${options.map((o, i) => `${i + 1}. ${o}`).join("\n")}` }],
+        schema: Effects,
+      });
+      effects = output.effects.slice(0, options.length);
+    } catch (e) {
+      fail(path, `The design agent could not explain the choices right now (${(e as Error).message}). Try "I have a question about this" instead.`);
+    }
+  }
+  const { error } = await supabase.rpc("set_question_option_effects", { p_question: questionId, p_effects: effects.map((e) => e.slice(0, 400)) });
+  if (error) fail(path, error);
+  revalidatePath(path);
+  redirect(`${path}?notice=${encodeURIComponent("Each choice now says what it leads to.")}#q-${questionId}`);
 }

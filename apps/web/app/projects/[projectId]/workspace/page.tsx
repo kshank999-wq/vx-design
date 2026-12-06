@@ -88,6 +88,9 @@ export default async function WorkspacePage({ params, searchParams }: {
   // VX Design's checks on each result waiting for approval (its latest attempt), shown in plain language.
   const waitIds = ctx.tasks.filter((t) => t.status === "awaiting_approval").map((t) => t.id);
   const { data: waitVals } = waitIds.length ? await supabase.from("validations").select("task_id, execution_id, kind, result, summary, created_at").in("task_id", waitIds).order("created_at", { ascending: false }) : { data: [] };
+  // The steps that build on each waiting result: what approving it lets start.
+  const { data: waitDeps } = waitIds.length ? await supabase.from("task_dependencies").select("task_id, depends_on_task_id").in("depends_on_task_id", waitIds) : { data: [] };
+  const nextOf = (taskId: string) => (waitDeps ?? []).filter((d) => d.depends_on_task_id === taskId).map((d) => ctx.tasks.find((x) => x.id === d.task_id)?.title).filter(Boolean) as string[];
   const checksOf = (taskId: string) => {
     const rows = (waitVals ?? []).filter((v) => v.task_id === taskId);
     const exec = rows[0]?.execution_id;
@@ -246,7 +249,7 @@ export default async function WorkspacePage({ params, searchParams }: {
               {wait.length > 0 && (
                 <div className="ws-approvals" id="approvals" data-testid="ws-approvals">
                   <p className="ws-approvals-head">{wait.length} result{wait.length > 1 ? "s" : ""} ready for your go-ahead</p>
-                  <p className="small">VX Design has checked each one. If its checks passed, approving lets the work move on; you do not need to read schematics.</p>
+                  <p className="small">VX Design has checked each one. If its checks passed, approving lets the work move on; you don&apos;t need to read circuit drawings.</p>
                   {canDecide && wait.some((t) => verdict(checksOf(t.id)).verdict !== "attention") && (
                     <form action={approvePassed.bind(null, projectId)} className="row tight" style={{ margin: "6px 0 10px" }}>
                       <SubmitButton pendingText="Approving…">Approve everything that passed ({wait.filter((t) => verdict(checksOf(t.id)).verdict !== "attention").length})</SubmitButton>
@@ -270,6 +273,10 @@ export default async function WorkspacePage({ params, searchParams }: {
                         </details>
                         {canDecide ? (
                           <form className="stack" action={decideFromWorkspace.bind(null, projectId, t.id, true)}>
+                            <ul className="small decide-effects" data-testid="decide-effects">
+                              <li><strong>Approve:</strong> this result is kept as final{nextOf(t.id).length ? ` and ${nextOf(t.id).length === 1 ? "the next step" : `the ${nextOf(t.id).length} steps`} that build on it can start (${nextOf(t.id).join(", ")})` : ""}.</li>
+                              <li><strong>Send back:</strong> the step is done again with your note in mind; this takes another try and a little more AI use, and nothing that builds on it starts until then.</li>
+                            </ul>
                             <textarea name="note" rows={2} placeholder="A note (needed if you send it back)" aria-label={`Note for ${t.title}`} />
                             <div className="row tight">
                               <SubmitButton pendingText="Approving…">Approve</SubmitButton>

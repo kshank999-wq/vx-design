@@ -49,6 +49,14 @@ select pg_temp.act_as('00000000-0000-0000-0000-0000000009a3');
 select pg_temp.check((select count(*) = 0 from public.project_questions), 'outsider sees nothing');
 select pg_temp.expect_error($$select public.answer_question(pg_temp.id('q1'), 'White')$$, '%not permitted%');
 
+-- What each choice leads to: a viewer or outsider cannot set it, the owner can (limits apply); not on answered ones.
+select pg_temp.act_as('00000000-0000-0000-0000-0000000009a2');
+select pg_temp.expect_error($$select public.set_question_option_effects(pg_temp.id('q2'), '{a,b}')$$, '%not permitted%');
+select pg_temp.act_as('00000000-0000-0000-0000-0000000009a1');
+select pg_temp.expect_error($$select public.set_question_option_effects(pg_temp.id('q2'), '{a,b,c,d,e}')$$, '%too many%');
+select public.set_question_option_effects(pg_temp.id('q2'), '{"Nothing changes.","Adds EU radio tests: a few weeks."}');
+select pg_temp.check((select option_effects[2] like 'Adds EU%' from public.project_questions where id = pg_temp.id('q2')), 'effects stored');
+
 -- The owner answers in their own words, takes a recommendation, and dismisses one.
 select pg_temp.act_as('00000000-0000-0000-0000-0000000009a1');
 select public.answer_question(pg_temp.id('q1'), 'White');
@@ -58,6 +66,9 @@ select pg_temp.act_as(null);
 select pg_temp.check((select answer = 'White' and status = 'answered' and answered_by = '00000000-0000-0000-0000-0000000009a1' from public.project_questions where id = pg_temp.id('q1')), 'own words');
 select pg_temp.check((select answer = 'US only' from public.project_questions where id = pg_temp.id('q2')), 'recommendation taken');
 select pg_temp.check((select status = 'dismissed' and answer is null from public.project_questions where id = pg_temp.id('q3')), 'dismissed');
+select pg_temp.act_as('00000000-0000-0000-0000-0000000009a1');
+select pg_temp.expect_error($$select public.set_question_option_effects(pg_temp.id('q2'), '{x}')$$, '%already answered%');
+select pg_temp.act_as(null);
 select pg_temp.check((select count(*) = 3 from public.audit_events where project_id = pg_temp.id('project') and event_type like 'question.%'), 'audited');
 \o
 select 'questions ok';

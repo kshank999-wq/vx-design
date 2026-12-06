@@ -102,7 +102,7 @@ try {
   console.log("✓ fit report: no collisions, all 6 parts checked, standoffs, openings, exploded 3D view loaded");
 
   await page.goto(runUrl);
-  await page.locator(".approval[data-task=enclosure]").getByRole("button", { name: "Approve and commit" }).click();
+  await page.locator(".approval[data-task=enclosure]").getByRole("button", { name: "Approve", exact: true }).click();
   await page.getByText("Approved: outputs committed").waitFor();
   const { data: versions } = await admin.from("artifact_versions").select("status").eq("produced_by_task_id", (await task("enclosure")).id);
   assert.equal(versions.length, 12);

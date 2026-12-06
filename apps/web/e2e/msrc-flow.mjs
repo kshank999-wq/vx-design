@@ -108,7 +108,7 @@ try {
   console.log("✓ sourced BOM page: fixture banner, cost per board, rule-chosen passives, offers");
 
   await page.goto(runUrl);
-  await page.locator(".approval[data-task=sourcing]").getByRole("button", { name: "Approve and commit" }).click();
+  await page.locator(".approval[data-task=sourcing]").getByRole("button", { name: "Approve", exact: true }).click();
   await page.getByText("Approved: outputs committed").waitFor();
   const { data: versions } = await admin.from("artifact_versions").select("status").eq("produced_by_task_id", (await task("sourcing")).id);
   assert.equal(versions.length, 3);

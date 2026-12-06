@@ -91,7 +91,7 @@ try {
   // 1. Schematic: approve in the browser, then continue in a new run once the first one has reported.
   await waitFor("the schematic to await approval", async () => (await taskStatus("schematic")) === "awaiting_approval");
   await page.goto(run1);
-  await page.locator(".approval[data-task=schematic]").getByRole("button", { name: "Approve and commit" }).click();
+  await page.locator(".approval[data-task=schematic]").getByRole("button", { name: "Approve", exact: true }).click();
   await page.getByText("Approved: outputs committed").waitFor();
   await waitFor("the first run's report", async () => (await admin.from("runs").select("report").eq("id", run1Id).single()).data?.report, 120_000);
   await page.goto(run1);
@@ -143,7 +143,7 @@ try {
 
   // 4. Approve: all twelve outputs commit.
   await page.goto(run2);
-  await page.locator(".approval[data-task=pcb-layout]").getByRole("button", { name: "Approve and commit" }).click();
+  await page.locator(".approval[data-task=pcb-layout]").getByRole("button", { name: "Approve", exact: true }).click();
   await page.getByText("Approved: outputs committed").waitFor();
   const layoutTaskId = (await admin.from("tasks").select("id").eq("plan_id", planId).eq("key", "pcb-layout").single()).data.id;
   const { data: versions } = await admin.from("artifact_versions").select("status").eq("produced_by_task_id", layoutTaskId);

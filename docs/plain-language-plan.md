@@ -45,4 +45,9 @@ Each step: rewrite, show screenshots, adjust after your feedback, keep the e2e t
   files and AI calls left out, and any line with a money amount or model name scrubbed (staff only, never clients);
   viewer tabs "Circuit drawing" / "Board design", file names in words; plain step states and plurals; "Send back with a
   note"; the model name under chat answers moved to a tooltip.
-- [ ] 5–9 as above.
+- [x] 5. Questions and approvals: every choice of a question carries one sentence on what it leads to (cost and time
+  included), written by the step summary for new questions (`digest-v3`, `option_effects`) and by "Explain what each
+  choice leads to" for older ones (once per question, stored); choices shown as rows with the effect beside each.
+  Approval cards (run page and workspace) say what Approve and Send back each do, naming the steps that start next;
+  "Approve" / "Send back with a note" instead of "Approve and commit" / "Return for rework".
+- [ ] 6–9 as above.

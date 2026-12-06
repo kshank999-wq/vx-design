@@ -177,7 +177,8 @@ try {
   await shot(page, "artifact-brief");
   await page.goto(run1Url);
 
-  await page.locator(".approval[data-task=architecture]").getByRole("button", { name: "Approve and commit" }).click();
+  assert.match(await page.locator(".approval[data-task=architecture]").getByTestId("decide-effects").innerText(), /Approve: this result is kept as final[\s\S]*Send back:/);
+  await page.locator(".approval[data-task=architecture]").getByRole("button", { name: "Approve", exact: true }).click();
   await page.getByText("Approved: outputs committed").waitFor();
   console.log("✓ architecture approved and committed from the run page");
 
@@ -193,7 +194,7 @@ try {
     await page.getByTestId("run-report").waitFor();
   };
   await continueRun(false);
-  await page.locator(".approval[data-task=power-budget]").getByRole("button", { name: "Approve and commit" }).click();
+  await page.locator(".approval[data-task=power-budget]").getByRole("button", { name: "Approve", exact: true }).click();
   await page.getByText("Approved: outputs committed").waitFor();
   // Overnight: the envelope still waiting is approved by continuing straight through, and nothing stops for approval after.
   await continueRun(true);
