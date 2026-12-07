@@ -101,8 +101,8 @@ try {
     { key: "arch", title: "Architecture", discipline: "architecture" },
     { key: "sch", title: "Schematic", discipline: "schematic", upstream_keys: ["arch"] }] } });
   await page.goto(`${BASE}/projects/${projectId}/plans/${planId}`);
-  assert.match(await page.locator("li.task").nth(0).innerText(), /S2[\s\S]*architecture/);
-  assert.match(await page.locator("li.task").nth(1).innerText(), /S3[\s\S]*schematic/);
+  assert.match(await page.locator("li.task").nth(0).textContent(), /arch · stage S2/);
+  assert.match(await page.locator("li.task").nth(1).textContent(), /sch · stage S3/);
   await page.goto(`${BASE}/projects/${projectId}/stages`);
   assert.match(await page.getByTestId("blockers-S2").innerText(), /no approved plan[\s\S]*RISK-\d+ \(high\) is unresolved: Lithium battery[\s\S]*Radio transmitter/);
   await page.goto(`${BASE}/projects/${projectId}/risks`);
@@ -132,7 +132,7 @@ try {
 
   // 6. The workspace shows the current stage.
   await page.goto(`${BASE}/projects/${projectId}/workspace`);
-  assert.match(await page.getByTestId("stage-step").innerText(), /Stage S2: System architecture\n2 of 9 stages signed off · 1 item\(s\) before sign-off/);
+  assert.match(await page.getByTestId("stage-step").innerText(), /Stage S2: System architecture\n2 of 9 stages signed off · 1 thing to do before you can sign it off/);
   console.log("✓ the workspace checklist shows the current stage");
   console.log("\nStage gate end-to-end flow passed.");
 } catch (e) {

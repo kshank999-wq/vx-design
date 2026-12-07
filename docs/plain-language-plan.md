@@ -86,4 +86,7 @@ Screen-by-screen translation (after step 9):
 - [x] Project menu (`lib/nav-words.ts`): tabs, grouped pages, badges, alerts.
 - [x] Rest of the Overview page (`lib/overview-words.ts`): tiles, section buttons, and the Documents, Requirements,
   Plans and runs, Standards and Team tabs. Requirement, extraction and role names are translated too.
-- [ ] Plan pages, run page, workspace, reports, questions, To do, save notices, upload boxes, activity feed.
+- [x] Plan pages (`lib/plan-words.ts`): the plan at a glance and each plan version (approval, steps by stage with French
+  stage names, start-the-work form, decisions). The plan notices and cards shown on several screens (new since the
+  plan, plan being made, proposed plan updates) use `lib/plan-card-words.ts`, which client components can import too.
+- [ ] Run page, workspace, reports, questions, To do, save notices, upload boxes, activity feed.

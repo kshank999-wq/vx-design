@@ -56,7 +56,8 @@ export default async function RunPage({ params, searchParams }: {
   params: Promise<{ projectId: string; runId: string }>;
   searchParams: Promise<{ error?: string; notice?: string; guide?: string }>;
 }) {
-  const { RUN_STATE, fileName, result, risk, stepState, work } = words(await getLocale());
+  const locale = await getLocale();
+  const { RUN_STATE, fileName, result, risk, stepState, work } = words(locale);
   const { projectId, runId } = await params;
   const { error, notice, guide } = await searchParams;
   const { supabase, userId } = await requireUser();
@@ -204,7 +205,7 @@ export default async function RunPage({ params, searchParams }: {
   return (
     <main className="run-page">
       <div className="run-chat-col">
-        <RunChat projectId={projectId} steps={chatSteps} messages={[...(chatMsgs ?? [])].reverse()} selected={guide ?? null}
+        <RunChat locale={locale} projectId={projectId} steps={chatSteps} messages={[...(chatMsgs ?? [])].reverse()} selected={guide ?? null}
           action={sendRunGuidance.bind(null, projectId, actRun)} canWrite={role !== "viewer"} proposals={proposals} canDraft={canControl} />
       </div>
       <div className="run-main">

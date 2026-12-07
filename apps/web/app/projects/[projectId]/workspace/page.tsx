@@ -40,7 +40,8 @@ export default async function WorkspacePage({ params, searchParams }: {
   params: Promise<{ projectId: string }>;
   searchParams: Promise<{ view?: string; tab?: string; board?: string; error?: string; notice?: string }>;
 }) {
-  const { fileName, runState, stepState } = words(await getLocale());
+  const locale = await getLocale();
+  const { fileName, runState, stepState } = words(locale);
   const { projectId } = await params;
   const { view, tab, board: boardParam, error, notice } = await searchParams;
   const { supabase, userId } = await requireUser();
@@ -180,7 +181,7 @@ export default async function WorkspacePage({ params, searchParams }: {
                 {d.suggested_requirement_change && (
                   <div className="small warn-text">Suggested change to the requirements, for the team to look at: {d.suggested_requirement_change}</div>
                 )}
-                {m.author_kind === "assistant" && <PlanChangeCard projectId={projectId} messageId={m.id} data={d as ChangeData} state={proposals[String(m.id)] ?? null} canDraft={!!canDraft} />}
+                {m.author_kind === "assistant" && <PlanChangeCard projectId={projectId} messageId={m.id} data={d as ChangeData} state={proposals[String(m.id)] ?? null} canDraft={!!canDraft} locale={locale} />}
                 {!!d.references?.length && (
                   <div className="small">{d.references.filter((r) => outputName.has(r)).map((r) => (
                     <Link key={r} href={href(r)} className="ref">{fileName(outputName.get(r)!)}</Link>

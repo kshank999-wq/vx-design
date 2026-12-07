@@ -33,5 +33,5 @@ export default async function ProjectLayout({ children, params }: { children: Re
     { label: G.prove, items: [{ href: `${b}/validation`, label: I.validation }, { href: `${b}/compliance`, label: I.compliance }, { href: `${b}/lifecycle`, label: I.lifecycle }] },
   ];
   return <><ProjectNav base={b} name={project.name} groups={groups} locale={locale} /><LiveRunStrip projectId={projectId} />{children}
-    <ChatDock projectId={projectId} messages={msgs ?? []} action={sendMessage.bind(null, projectId, null)} proposals={proposals} canDraft={me.role === "owner" || me.role === "engineer"} /></>;
+    <ChatDock locale={locale} projectId={projectId} messages={msgs ?? []} action={sendMessage.bind(null, projectId, null)} proposals={proposals} canDraft={me.role === "owner" || me.role === "engineer"} /></>;
 }

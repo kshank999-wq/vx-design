@@ -3,6 +3,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { PlanChangeCard, type ChangeData } from "@/components/PlanChangeCard";
 import { ReadMore } from "@/components/ReadMore";
 import { hasProposal, proposalStates } from "@/lib/plan-proposals";
+import { getLocale } from "@/lib/i18n";
+import { localeTag, planCardWords } from "@/lib/plan-card-words";
 
 /**
  * "Proposed plan updates": every plan change the design agent proposed that still needs a decision (open), or was
@@ -19,15 +21,17 @@ export async function PlanProposals({ supabase, projectId, canDraft }: { supabas
     return s && (s.state === "open" || (s.state === "drafted" && !["approved", "superseded"].includes(s.planStatus ?? "")));
   });
   if (!pending.length) return null;
+  const locale = await getLocale();
+  const T = planCardWords(locale);
   return (
     <section className="card plan-proposals" data-testid="plan-proposals" id="plan-updates">
-      <h2>Proposed plan updates <span className="muted small">({pending.length})</span><HelpTip topic="plan-updates" /></h2>
-      <p className="small muted">Changes the design agent suggested from the chat or from comparing the plan with your concepts. Decide each one here or in the chat: the answer shows everywhere.</p>
+      <h2>{T.proposals} <span className="muted small">({pending.length})</span><HelpTip topic="plan-updates" /></h2>
+      <p className="small muted">{T.proposalsText}</p>
       <ul className="list">{pending.map((m) => (
         <li key={m.id}>
-          <div className="small muted">Suggested {new Date(m.created_at as string).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</div>
+          <div className="small muted">{T.suggested(new Date(m.created_at as string).toLocaleString(localeTag(locale), { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }))}</div>
           <ReadMore text={m.body as string} lines={3} />
-          <PlanChangeCard projectId={projectId} messageId={m.id as number} data={m.data as ChangeData} state={states[String(m.id)]} canDraft={canDraft} />
+          <PlanChangeCard projectId={projectId} messageId={m.id as number} data={m.data as ChangeData} state={states[String(m.id)]} canDraft={canDraft} locale={locale} />
         </li>
       ))}</ul>
     </section>

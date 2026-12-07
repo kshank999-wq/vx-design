@@ -109,6 +109,24 @@ try {
   await page.getByRole("navigation", { name: "Principal" }).waitFor();
   assert.match(await page.getByTestId("walkthrough").innerText(), /Étape 2 sur 5/i);
   console.log("✓ choosing Français switches again");
+  // The plan pages in French: an approved one-step plan, its version page and the plan at a glance.
+  await api.from("requirements").insert([{ project_id: project.id, ref_code: "REQ-PWR-001", kind: "power", priority: "must",
+    text: "The slate shall run a full 12 hour shooting day from one 1S Li-ion pack." }]);
+  const { data: planId } = await api.rpc("create_plan_version", { p_project_id: project.id, p_payload: { summary: "Power design.", tasks: [
+    { key: "power-budget", title: "Power tree and budget", discipline: "power", requirement_refs: ["REQ-PWR-001"],
+      acceptance_tests: [{ id: "AT1", description: "Power budget passes the calculator", method: "validation", validationKind: "power_budget" }] },
+  ] } });
+  await api.rpc("submit_plan", { p_plan_id: planId });
+  await api.rpc("decide_plan", { p_plan_id: planId, p_approve: true, p_note: null });
+  await page.goto(`${BASE}/projects/${project.id}/plans/${planId}`);
+  const planText = await page.locator("main").innerText();
+  for (const re of [/En usage : c'est le plan que suit le travail/, /Les étapes, phase par phase/, /Lancer le travail/, /Alimentation et batterie/, /Décisions sur ce plan/])
+    assert.match(planText, re);
+  await page.getByLabel("À quelle fréquence vous demander").waitFor();
+  await page.goto(`${BASE}/projects/${project.id}/plan`);
+  assert.match(await page.locator("main").innerText(), /Plan v1[\s\S]*1 étape · 0 terminée[\s\S]*Changements[\s\S]*Aucun changement depuis le premier plan/);
+  console.log("✓ the plan pages are French");
+  await shot(page, "04-plan-fr");
   console.log("Language flow passed.");
 } catch (e) {
   if (page && process.env.FAIL_SHOT) await page.screenshot({ path: process.env.FAIL_SHOT, fullPage: true });
