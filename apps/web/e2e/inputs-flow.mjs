@@ -8,6 +8,7 @@
 // Needs the app running (VX_LLM=offline) and the local Supabase stack (./scripts/test-e2e-inputs.sh).
 import { createRequire } from "node:module";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
@@ -77,8 +78,11 @@ try {
   const P = `${BASE}/projects/${project.id}`;
   // A finished Flux audit to build on.
   const reportPath = `${project.id}/flux/e2e/report-${stamp}.json`;
-  assert.ifError((await admin.storage.from("project-files").upload(reportPath, Buffer.from(JSON.stringify(AUDIT)), { contentType: "application/json" })).error);
+  const reportBytes = Buffer.from(JSON.stringify(AUDIT));
+  assert.ifError((await admin.storage.from("project-files").upload(reportPath, reportBytes, { contentType: "application/json" })).error);
+  // Recorded with its hash, as the worker does, so the integrity check and backup drill can verify it.
   assert.ifError((await admin.from("flux_audits").insert({ project_id: project.id, audit_no: 1, title: "VC Smart Slate", status: "ready", report_path: reportPath, report_md_path: reportPath.replace(".json", ".md"),
+    report_sha256: createHash("sha256").update(reportBytes).digest("hex"),
     summary: { components: 2, blockers: 0, warnings: 1 }, completed_at: new Date().toISOString() })).error);
 
   // 1. Two specifications at once, extracted together.

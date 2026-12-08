@@ -59,6 +59,7 @@ psql_in "$DRILL" "
     let ok = 0, bad = [];
     for (const l of fs.readFileSync(0, "utf8").split("\n").filter(Boolean)) {
       const [b, p, s] = l.split("|");
+      if (!p || !s) continue;   // no recorded hash: nothing to verify (as in check-integrity)
       const have = m.get(b + "/" + p);
       if (have === s) ok++; else bad.push(`${b}/${p}: ${have ? "hash differs" : "not in the file backup"}`);
     }
