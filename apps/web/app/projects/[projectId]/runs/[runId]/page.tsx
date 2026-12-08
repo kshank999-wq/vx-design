@@ -2,6 +2,8 @@ import { HelpTip } from "@/components/Help";
 import Link from "next/link";
 import { words } from "@/lib/words";
 import { getLocale } from "@/lib/i18n";
+import { runWords, type RunWords } from "@/lib/run-words";
+import { localeTag } from "@/lib/plan-card-words";
 import { proposalStates } from "@/lib/plan-proposals";
 import { ReadMore } from "@/components/ReadMore";
 import { SectionTabs } from "@/components/SectionTabs";
@@ -18,7 +20,7 @@ import { RunChat } from "@/components/RunChat";
 import { RunsSide } from "@/components/RunsSide";
 import { stepSuggestions } from "@/lib/step-suggestions";
 import { estimateProgress, typicalSeconds } from "@/lib/step-progress";
-import { runLabel, runNumbers } from "@/lib/run-label";
+import { runNumbers } from "@/lib/run-label";
 
 interface Report {
   headline: string;
@@ -33,23 +35,17 @@ interface Report {
   next_steps: string[];
 }
 
-const EXEC_STATE: Record<string, string> = { queued: "waiting to start", running: "working", succeeded: "finished", failed: "didn't finish", canceled: "stopped",
-  timed_out: "took too long", interrupted: "paused, will carry on" };
-const EVIDENCE: Record<string, string> = {
-  unverified_assumption: "AI reasoning, not yet checked", deterministic_calculation: "calculated", cad_check: "checked in the design tools",
-  datasheet_verified: "datasheet", simulation: "simulation", hardware_test: "hardware test",
-};
 
 /** Why a step failed, in everyday words; the technical message stays in the task's activity. */
-function plainFailure(reason: string | null): string {
+function plainFailure(reason: string | null, F: RunWords["failure"]): string {
   const r = reason ?? "";
-  if (/cut off at the \d+-token limit/.test(r)) return "the AI's answer ran too long to finish. VX Design now gives it more room and retries automatically.";
-  if (/compiled grammar is too large|schema is too complex/i.test(r)) return "the answer format was too complex for the AI service. VX Design now handles this automatically.";
-  if (/budget|cost cap/i.test(r)) return "it reached its spending limit.";
-  if (/^interrupted \d+ times/.test(r)) return "its worker was stopped part-way through several times (for example by an update). Nothing is wrong with the work; continuing starts it again.";
-  if (/not making progress|no progress/i.test(r)) return "repeated attempts were not getting closer to passing its checks.";
-  if (/overloaded|529|timeout|ECONNRESET|5\d\d /i.test(r)) return "the AI service was busy or unreachable.";
-  return r ? `${r.slice(0, 160)}${r.length > 160 ? "…" : ""}` : "no reason was recorded.";
+  if (/cut off at the \d+-token limit/.test(r)) return F.tooLong;
+  if (/compiled grammar is too large|schema is too complex/i.test(r)) return F.tooComplex;
+  if (/budget|cost cap/i.test(r)) return F.budget;
+  if (/^interrupted \d+ times/.test(r)) return F.interrupted;
+  if (/not making progress|no progress/i.test(r)) return F.noProgress;
+  if (/overloaded|529|timeout|ECONNRESET|5\d\d /i.test(r)) return F.busy;
+  return r ? `${r.slice(0, 160)}${r.length > 160 ? "…" : ""}` : F.none;
 }
 
 export default async function RunPage({ params, searchParams }: {
@@ -58,6 +54,8 @@ export default async function RunPage({ params, searchParams }: {
 }) {
   const locale = await getLocale();
   const { RUN_STATE, fileName, result, risk, stepState, work } = words(locale);
+  const R = runWords(locale);
+  const tag = localeTag(locale);
   const { projectId, runId } = await params;
   const { error, notice, guide } = await searchParams;
   const { supabase, userId } = await requireUser();
@@ -142,21 +140,21 @@ export default async function RunPage({ params, searchParams }: {
   // Buttons for steps act through the run that is working, so they reach the work wherever this page is opened.
   const actRun = workingElsewhere?.id ?? runId;
   const nums = runNumbers(projectRuns ?? []);
-  const label = (r: { id: string; name: string | null }) => runLabel(nums.get(r.id), r.name);
+  const label = (r: { id: string; name: string | null }) => R.run(nums.get(r.id), r.name);
   const { count: openQuestions } = await supabase.from("project_questions").select("id", { count: "exact", head: true }).eq("project_id", projectId).eq("status", "open");
   const { data: chatMsgs } = await supabase.from("project_messages").select("id, author_kind, body, data").eq("project_id", projectId).order("id", { ascending: false }).limit(8);
   // Plans already drafted from a chat message, so its "Yes, update the plan" becomes a link to the draft.
   const proposals = await proposalStates(supabase, projectId, chatMsgs ?? []);
   const chatSteps = [
-    ...failed.map((t) => ({ id: t.id, key: t.key, title: t.title, why: "could not finish" })),
-    ...critical.map((t) => ({ id: t.id, key: t.key, title: t.title, why: "critical risk" })),
-    ...waiting.map((t) => ({ id: t.id, key: t.key, title: t.title, why: "waiting for you" })),
-    ...heldBlocked.map((t) => ({ id: t.id, key: t.key, title: t.title, why: "waiting on something" })),
+    ...failed.map((t) => ({ id: t.id, key: t.key, title: t.title, why: R.why.failed })),
+    ...critical.map((t) => ({ id: t.id, key: t.key, title: t.title, why: R.why.critical })),
+    ...waiting.map((t) => ({ id: t.id, key: t.key, title: t.title, why: R.why.waiting })),
+    ...heldBlocked.map((t) => ({ id: t.id, key: t.key, title: t.title, why: R.why.blocked })),
   ];
   // The chat beside the run can address any step that is working or still to come, not only the ones in trouble.
   for (const t of tasks ?? []) {
     if (chatSteps.some((c) => c.id === t.id) || t.status === "complete") continue;
-    chatSteps.push({ id: t.id, key: t.key, title: t.title, why: t.status === "running" ? "working now" : "still to come" });
+    chatSteps.push({ id: t.id, key: t.key, title: t.title, why: t.status === "running" ? R.why.running : R.why.later });
   }
   // What each working step is for, and the guidance it follows, shown under it.
   const liveTaskIds = liveExecs.map((e) => e.task_id);
@@ -187,16 +185,16 @@ export default async function RunPage({ params, searchParams }: {
 
   const UpcomingSteps = () => (
     <div className="upcoming" data-testid="upcoming-steps">
-      <p className="small"><strong>{run.status === "paused" ? "Paused. When resumed it carries on with:" : active ? "Next up:" : "When the run continues, it carries on with:"}</strong></p>
+      <p className="small"><strong>{run.status === "paused" ? R.pausedNext : active ? R.nextUp : R.whenContinues}</strong></p>
       <ul className="live-tasks">{upcoming.map((t) => {
         const g = (liveGuidance ?? []).filter((n) => n.task_id === t.id);
         return (
           <li key={t.id} data-testid="upcoming-step">
-            <span className="live-clock small">{pausedOn.some((p) => p.id === t.id) ? "paused" : "next"}</span>
+            <span className="live-clock small">{pausedOn.some((p) => p.id === t.id) ? R.pausedTag : R.nextTag}</span>
             <span><strong>{t.title}</strong>
-              <span className="muted small"> · {work(t.discipline)}{t.attempts ? ` · ${t.attempts} attempt${t.attempts > 1 ? "s" : ""} so far` : ""}</span>{t.attempts ? <HelpTip topic="attempts" /> : null}
-              {t.description && <span className="live-goal" data-testid="live-goal"><ReadMore label={<strong>{pausedOn.some((p) => p.id === t.id) ? "What it was doing:" : "What it will do:"}</strong>} text={t.description} lines={3} /></span>}
-              {g.length > 0 && <span className="live-goal live-guided"><ReadMore label={<strong>Following your guidance:</strong>} text={g[0]!.note} lines={2} /></span>}</span>
+              <span className="muted small"> · {work(t.discipline)}{t.attempts ? R.attemptsSoFar(t.attempts) : ""}</span>{t.attempts ? <HelpTip topic="attempts" /> : null}
+              {t.description && <span className="live-goal" data-testid="live-goal"><ReadMore label={<strong>{pausedOn.some((p) => p.id === t.id) ? R.wasDoing : R.willDo}</strong>} text={t.description} lines={3} /></span>}
+              {g.length > 0 && <span className="live-goal live-guided"><ReadMore label={<strong>{R.guidance}</strong>} text={g[0]!.note} lines={2} /></span>}</span>
           </li>);
       })}</ul>
     </div>
@@ -210,23 +208,23 @@ export default async function RunPage({ params, searchParams }: {
       </div>
       <div className="run-main">
       <p className="crumbs">
-        <Link href="/projects">Projects</Link> / <Link href={`/projects/${projectId}`}>{(run.projects as { name: string }).name}</Link> /{" "}
-        <Link href={`/projects/${projectId}/plans/${run.plan_id}`}>Plan v{(run.plans as { version: number }).version}</Link> /
+        <Link href="/projects">{R.projects}</Link> / <Link href={`/projects/${projectId}`}>{(run.projects as { name: string }).name}</Link> /{" "}
+        <Link href={`/projects/${projectId}/plans/${run.plan_id}`}>{R.planV((run.plans as { version: number }).version)}</Link> /
       </p>
       <div className="row spread">
         <div className="run-title">
           <span className={`run-light run-light-${isReplaced ? "replaced" : run.status}`} aria-hidden="true" />
           <h1>{label(run)}</h1>
-          <span className={`run-state run-state-${isReplaced ? "replaced" : run.status}`} data-testid="run-status">{isReplaced ? "Replaced" : RUN_STATE[run.status] ?? run.status}</span>
+          <span className={`run-state run-state-${isReplaced ? "replaced" : run.status}`} data-testid="run-status">{isReplaced ? R.replaced : RUN_STATE[run.status] ?? run.status}</span>
         </div>
         <div className="row">
           {/* The page refreshes itself only while this run is working (or has not written its report yet). */}
           {live && !["canceled", "failed"].includes(run.status) && !workingElsewhere && <AutoRefresh quiet intervalMs={20000} />}
-          {canControl && run.status === "running" && <form action={controlRun.bind(null, projectId, runId, "pause")} data-testid="pause-run"><SubmitButton variant="secondary" pendingText="Pausing…">⏸ Pause</SubmitButton></form>}
-          {canControl && run.status === "paused" && <form action={controlRun.bind(null, projectId, runId, "resume")} data-testid="resume-run"><SubmitButton pendingText="Resuming…">▶ Resume</SubmitButton></form>}
+          {canControl && run.status === "running" && <form action={controlRun.bind(null, projectId, runId, "pause")} data-testid="pause-run"><SubmitButton variant="secondary" pendingText={R.pausing}>{R.pause}</SubmitButton></form>}
+          {canControl && run.status === "paused" && <form action={controlRun.bind(null, projectId, runId, "resume")} data-testid="resume-run"><SubmitButton pendingText={R.resuming}>{R.resume}</SubmitButton></form>}
           {canControl && !active && !(["canceled", "failed"].includes(run.status) && workingElsewhere) && (
             <form action={restartRun.bind(null, projectId, runId)} data-testid="restart-run">
-              <SubmitButton pendingText="Restarting…">{["canceled", "failed"].includes(run.status) ? "↻ Start it again" : workingElsewhere ? "↻ Restart this run here" : "↻ Restart this run"}</SubmitButton>
+              <SubmitButton pendingText={R.restarting}>{["canceled", "failed"].includes(run.status) ? R.startAgain : workingElsewhere ? R.restartHere : R.restart}</SubmitButton>
             </form>
           )}
         </div>
@@ -242,8 +240,8 @@ export default async function RunPage({ params, searchParams }: {
             <div className="live-head">
               <span className="live-beacon" aria-hidden="true" />
               <div>
-                <p className="live-title">{run.status === "paused" ? "Paused" : liveExecs.length ? `Working on ${liveExecs.length} step${liveExecs.length > 1 ? "s" : ""}` : run.status === "pending" ? "Starting" : "Between steps: starting the next one"}</p>
-                <p className="live-sub">{done} of {total} steps done · {waiting.length ? <a href="#approvals"><strong>{waiting.length} waiting for your OK</strong></a> : "nothing waiting for you"} · {(workers ?? []).length ? "design computer connected" : "design computer not connected"} · updates every 20 s</p>
+                <p className="live-title">{run.status === "paused" ? R.paused : liveExecs.length ? R.workingOn(liveExecs.length) : run.status === "pending" ? R.starting : R.between}</p>
+                <p className="live-sub">{R.doneOf(done, total)}{waiting.length ? <a href="#approvals"><strong>{R.waitingOk(waiting.length)}</strong></a> : R.nothingWaiting}{R.connected(!!(workers ?? []).length)}{R.every20}</p>
               </div>
             </div>
             {liveExecs.length > 0 && (
@@ -251,51 +249,51 @@ export default async function RunPage({ params, searchParams }: {
                 <li key={e.id} data-testid="live-task">
                   <span className="live-clock"><ElapsedClock since={e.started_at ?? run.created_at} /></span>
                   <span><strong>{t?.title ?? keyOf.get(e.task_id)}</strong>
-                    <span className="muted small"> · {work(t?.discipline)} · {engineering.has(e.worker_id) ? "on the design computer" : "on the helper computer"}{e.attempt > 1 ? ` · try ${e.attempt}` : ""}</span>
+                    <span className="muted small"> · {work(t?.discipline)} · {engineering.has(e.worker_id) ? R.onDesign : R.onHelper}{e.attempt > 1 ? R.tryN(e.attempt) : ""}</span>
                     {lastLog.get(e.id) && <span className="live-step">{lastLog.get(e.id)}</span>}
-                    {t?.description && <span className="live-goal" data-testid="live-goal"><ReadMore label={<strong>What it is doing:</strong>} text={t.description} lines={3} /></span>}
+                    {t?.description && <span className="live-goal" data-testid="live-goal"><ReadMore label={<strong>{R.doingNow}</strong>} text={t.description} lines={3} /></span>}
                     {(() => { const g = (liveGuidance ?? []).filter((n) => n.task_id === e.task_id);
-                      return g.length > 0 && <span className="live-goal live-guided" data-testid="live-guidance"><ReadMore label={<strong>Following your guidance:</strong>} text={g[0]!.note + (g.length > 1 ? ` (and ${g.length - 1} earlier note${g.length > 2 ? "s" : ""})` : "")} lines={2} /></span>; })()}
+                      return g.length > 0 && <span className="live-goal live-guided" data-testid="live-guidance"><ReadMore label={<strong>{R.guidance}</strong>} text={g[0]!.note + (g.length > 1 ? R.earlierNotes(g.length - 1) : "")} lines={2} /></span>; })()}
                     {(() => { const pr = estimateProgress({ discipline: t?.discipline ?? "", startedAt: e.started_at, lastLog: lastLog.get(e.id) ?? null, typical: typical.get(t?.discipline ?? "") });
-                      return (<span className="step-progress" data-testid="step-progress" title="An estimate from how long steps like this usually take and, for steps that work in rounds, which round it is on.">
+                      return (<span className="step-progress" data-testid="step-progress" title={R.progressTitle}>
                         <span className={`step-bar${pr.slow ? " slow" : ""}`}><span style={{ width: `${pr.pct}%` }} /></span>
-                        <span className="small muted">{pr.label} (estimate)</span></span>); })()}</span>
+                        <span className="small muted">{pr.label} {R.estimate}</span></span>); })()}</span>
                 </li>); })}</ul>
             )}
             {liveExecs.length === 0 && upcoming.length > 0 && <UpcomingSteps />}
             <div className="live-spend">
-              <span className="small">AI used so far <strong>${aiUsd.toFixed(2)}</strong> of your ${aiMax.toFixed(2)} limit</span>
+              <span className="small">{R.aiSoFar[0]}<strong>${aiUsd.toFixed(2)}</strong>{R.aiSoFar[1]}${aiMax.toFixed(2)}{R.aiSoFar[2]}</span>
               <span className="live-bar"><span style={{ width: `${share * 100}%`, background: share >= 0.8 ? "var(--danger, #b42318)" : undefined }} /></span>
               {canControl && (
                 <form className="row tight" action={raiseBudget.bind(null, projectId, runId)}>
-                  <label className="inline small">AI limit $<input name="ai" type="number" min={aiMax} step="any" defaultValue={aiMax} style={{ width: "6em" }} /></label>
-                  <label className="inline small">computer time limit $<input name="compute" type="number" min={Number(run.max_compute_spend_usd)} step="any" defaultValue={Number(run.max_compute_spend_usd)} style={{ width: "5em" }} /></label>
-                  <SubmitButton variant="secondary" pendingText="Raising…">Raise the limits</SubmitButton>
+                  <label className="inline small">{R.aiLimit}<input name="ai" type="number" min={aiMax} step="any" defaultValue={aiMax} style={{ width: "6em" }} /></label>
+                  <label className="inline small">{R.computeLimit}<input name="compute" type="number" min={Number(run.max_compute_spend_usd)} step="any" defaultValue={Number(run.max_compute_spend_usd)} style={{ width: "5em" }} /></label>
+                  <SubmitButton variant="secondary" pendingText={R.raising}>{R.raise}</SubmitButton>
                 </form>
               )}
             </div>
             {canControl && (
               <div className="row tight small" data-testid="auto-approve">
                 {(run.stop_conditions as { auto_approve?: boolean })?.auto_approve
-                  ? <><span><strong>Running straight through:</strong> results that pass VX Design's checks are accepted without stopping to ask you.</span>
-                      <form action={setAutoApprove.bind(null, projectId, runId, false)}><SubmitButton variant="secondary" pendingText="…">Ask me before accepting results</SubmitButton></form></>
-                  : <><span>Stops to ask you before accepting each result.</span>
-                      <form action={setAutoApprove.bind(null, projectId, runId, true)}><SubmitButton variant="secondary" pendingText="…">Run straight through (overnight)</SubmitButton></form></>}
+                  ? <><span><strong>{R.straight}</strong>{R.straightText}</span>
+                      <form action={setAutoApprove.bind(null, projectId, runId, false)}><SubmitButton variant="secondary" pendingText="…">{R.askMe}</SubmitButton></form></>
+                  : <><span>{R.stopsToAsk}</span>
+                      <form action={setAutoApprove.bind(null, projectId, runId, true)}><SubmitButton variant="secondary" pendingText="…">{R.runStraight}</SubmitButton></form></>}
               </div>
             )}
-            {share >= 0.8 && <p className="small" data-testid="budget-warning"><strong>Almost at your AI limit:</strong> the run stops when it reaches ${aiMax.toFixed(2)}. Raise the limit to keep it going.</p>}
+            {share >= 0.8 && <p className="small" data-testid="budget-warning"><strong>{R.almost}</strong>{R.almostText(aiMax.toFixed(2))}</p>}
           </section>
         );
       })()}
-      {run.stop_reason && <p className="banner banner-warn">{isReplaced ? "" : "Stopped: "}{run.stop_reason}{!isReplaced && <HelpTip topic="why-a-run-stops" />}{/Plan limit|allowance/i.test(run.stop_reason) && <> <Link className="btn" href="/admin/accounts">Change the account&apos;s plan</Link></>}{/budget reached/.test(run.stop_reason) && canControl && <> <form className="row tight" style={{ display: "inline-flex", marginLeft: 8 }} action={raiseBudget.bind(null, projectId, runId)}>
-        <input name="ai" type="number" min={Number(run.max_ai_spend_usd)} defaultValue={Number(run.max_ai_spend_usd) * 2} style={{ width: "6em" }} aria-label="New AI budget" />
+      {run.stop_reason && <p className="banner banner-warn">{isReplaced ? "" : R.stopped}{run.stop_reason}{!isReplaced && <HelpTip topic="why-a-run-stops" />}{/Plan limit|allowance/i.test(run.stop_reason) && <> <Link className="btn" href="/admin/accounts">{R.changePlan}</Link></>}{/budget reached/.test(run.stop_reason) && canControl && <> <form className="row tight" style={{ display: "inline-flex", marginLeft: 8 }} action={raiseBudget.bind(null, projectId, runId)}>
+        <input name="ai" type="number" min={Number(run.max_ai_spend_usd)} defaultValue={Number(run.max_ai_spend_usd) * 2} style={{ width: "6em" }} aria-label={R.newBudget} />
         <input type="hidden" name="compute" value={Number(run.max_compute_spend_usd)} />
-        <SubmitButton pendingText="…">Raise the limit and continue</SubmitButton></form></>}</p>}
+        <SubmitButton pendingText="…">{R.raiseContinue}</SubmitButton></form></>}</p>}
       {!active && !superseded && upcoming.length > 0 && <section className="card upcoming-card"><UpcomingSteps /></section>}
       {superseded && (
-        <p className="banner banner-warn" data-testid="older-run">{workingElsewhere ? <>The work is going on in {label(workingElsewhere)} right now. </> : <>This is an earlier run. Work continues in the latest one. </>}
-          <Link className="btn" href={`/projects/${projectId}/runs/${superseded.id}`}>{workingElsewhere ? "Open the run that is working →" : "Open the latest run →"}</Link>
-          {workingElsewhere && canControl && <span className="small"> Restarting this run instead stops that one (its finished work is kept).</span>}</p>
+        <p className="banner banner-warn" data-testid="older-run">{workingElsewhere ? R.goingIn(label(workingElsewhere)) : R.earlierRun}
+          <Link className="btn" href={`/projects/${projectId}/runs/${superseded.id}`}>{workingElsewhere ? R.openWorking : R.openLatest}</Link>
+          {workingElsewhere && canControl && <span className="small">{R.restartStops}</span>}</p>
       )}
       {(failed.length > 0 || outOfScope.length > 0 || waiting.length > 0 || heldBlocked.length > 0 || (openQuestions ?? 0) > 0 || deferred.length > 0 || skipped.length > 0 || canContinue) && (() => {
         const issue = (t: { id: string; key: string; title: string; discipline: string; blocker_reason: string | null; budget_override_usd: number | null }, kind: "failed" | "critical" | "waiting_outside", reason: string) => {
@@ -305,16 +303,16 @@ export default async function RunPage({ params, searchParams }: {
           return (
             <article key={`${kind}-${t.id}`} id={`issue-${t.key}`} className={`card issue issue-${kind}`} data-testid="issue" data-task={t.key}>
               <div className="issue-head">
-                <span className={`issue-badge issue-badge-${kind}`}>{kind === "failed" ? "Could not finish" : kind === "critical" ? "Critical risk: not in this run" : "Waiting on something outside the design"}</span>
+                <span className={`issue-badge issue-badge-${kind}`}>{R.badge[kind]}</span>
                 <h3>{t.title}</h3>
               </div>
-              <p className="issue-reason"><strong>The problem:</strong> {reason}</p>
-              {notes.length > 0 && <div className="issue-notes small"><strong>Your guidance so far:</strong><ul>{notes.map((g, i) => <li key={i}>{g.note} <span className="muted">({new Date(g.created_at).toLocaleString("en-US")})</span></li>)}</ul></div>}
+              <p className="issue-reason"><strong>{R.problem}</strong> {reason}</p>
+              {notes.length > 0 && <div className="issue-notes small"><strong>{R.guidanceSoFar}</strong><ul>{notes.map((g, i) => <li key={i}>{g.note} <span className="muted">({new Date(g.created_at).toLocaleString(tag)})</span></li>)}</ul></div>}
               {canControl && retryable && (() => {
                 const ideas = stepSuggestions(t.blocker_reason, notes.map((g) => g.note));
                 return ideas.length > 0 && (
                   <div className="issue-suggest" data-testid="suggestions">
-                    <p className="small"><strong>Suggested fixes</strong> (one click saves it as guidance and tries again):</p>
+                    <p className="small"><strong>{R.suggested}</strong>{R.suggestedText}</p>
                     <div className="row tight wrap">
                       {ideas.map((s) => (
                         <form key={s.label} action={guideStep.bind(null, projectId, actRun, t.id)}>
@@ -328,35 +326,35 @@ export default async function RunPage({ params, searchParams }: {
                 <div className="issue-actions">
                   {retryable && /cost cap was reached/.test(t.blocker_reason ?? "") ? (
                     <form className="row tight" action={raiseStepBudget.bind(null, projectId, actRun, t.id)}>
-                      <label className="inline small">Limit for this step $<input name="usd" type="number" min={1} max={1000} step="any"
+                      <label className="inline small">{R.stepLimit}<input name="usd" type="number" min={1} max={1000} step="any"
                         defaultValue={Math.max(Number(/of \$([\d.]+)/.exec(t.blocker_reason ?? "")?.[1] ?? 20) * 2, Number(t.budget_override_usd ?? 0))} style={{ width: "5em" }} /></label>
-                      <SubmitButton pendingText="Starting…">↻ Raise it and try again</SubmitButton></form>
-                  ) : retryable && <form action={retryStepAndContinue.bind(null, projectId, actRun, t.id)}><SubmitButton pendingText="Starting…">↻ Try again</SubmitButton></form>}
+                      <SubmitButton pendingText={R.starting + "…"}>{R.raiseRetry}</SubmitButton></form>
+                  ) : retryable && <form action={retryStepAndContinue.bind(null, projectId, actRun, t.id)}><SubmitButton pendingText={R.starting + "…"}>{R.tryAgain}</SubmitButton></form>}
                   {kind === "failed" && (
                     <form action={skipStep.bind(null, projectId, actRun, t.id)} data-testid="skip-step"><input type="hidden" name="note" value="" />
-                      <SubmitButton variant="secondary" pendingText="Moving on…">⏭ Put on hold and move on</SubmitButton></form>
+                      <SubmitButton variant="secondary" pendingText={R.movingOn}>{R.hold}</SubmitButton></form>
                   )}
                   {kind === "critical" && role === "owner" && (
                     <form action={continueThisRun.bind(null, projectId, runId)}>
                       <input type="hidden" name="ai" value={Number(run.max_ai_spend_usd)} /><input type="hidden" name="include_critical" value="on" />
                       <input type="hidden" name="auto_approve" value={(run.stop_conditions as { auto_approve?: boolean })?.auto_approve ? "on" : ""} />
-                      <SubmitButton pendingText="Including…">✓ Include it and continue</SubmitButton></form>
+                      <SubmitButton pendingText={R.including}>{R.include}</SubmitButton></form>
                   )}
-                  {/Hardware test|built units/i.test(t.blocker_reason ?? "") && <Link className="btn btn-secondary" href={`/projects/${projectId}/validation`}>Open Validation</Link>}
-                  <Link className={`btn ${open ? "" : "btn-secondary"}`} href={open ? `?#issue-${t.key}` : `?guide=${t.key}#issue-${t.key}`} data-testid="give-guidance">✎ {open ? "Close guidance" : "Give guidance"}</Link>
-                  {kind !== "failed" && <form action={deferStep.bind(null, projectId, actRun, t.id)}><input type="hidden" name="note" value="" /><SubmitButton variant="secondary" pendingText="Saving…">⏸ Save for later</SubmitButton></form>}
+                  {/Hardware test|built units/i.test(t.blocker_reason ?? "") && <Link className="btn btn-secondary" href={`/projects/${projectId}/validation`}>{R.openValidation}</Link>}
+                  <Link className={`btn ${open ? "" : "btn-secondary"}`} href={open ? `?#issue-${t.key}` : `?guide=${t.key}#issue-${t.key}`} data-testid="give-guidance">✎ {open ? R.closeGuidance : R.giveGuidance}</Link>
+                  {kind !== "failed" && <form action={deferStep.bind(null, projectId, actRun, t.id)}><input type="hidden" name="note" value="" /><SubmitButton variant="secondary" pendingText={R.saving}>{R.saveLater}</SubmitButton></form>}
                 </div>
               )}
               {open && canControl && (
                 <form className="issue-guide stack" action={guideStep.bind(null, projectId, actRun, t.id)} data-testid="guide-form">
-                  <label className="small"><strong>Your guidance for this step</strong> (what to do differently, what to use, what to leave out)
-                    <textarea id={`guide-${t.key}`} name="note" rows={3} required maxLength={4000} placeholder="e.g. Use the 4-layer board profile and keep the SoM in the middle" /></label>
+                  <label className="small"><strong>{R.yourGuidance}</strong>{R.guidanceHint}
+                    <textarea id={`guide-${t.key}`} name="note" rows={3} required maxLength={4000} placeholder={R.guidancePlaceholder} /></label>
                   <div className="row tight wrap">
-                    {retryable && <SubmitButton name="then" value="retry" pendingText="Saving…">Save guidance and try again</SubmitButton>}
-                    <SubmitButton variant={retryable ? "secondary" : "primary"} name="then" value="save" pendingText="Saving…">Save guidance only</SubmitButton>
+                    {retryable && <SubmitButton name="then" value="retry" pendingText={R.saving}>{R.saveRetry}</SubmitButton>}
+                    <SubmitButton variant={retryable ? "secondary" : "primary"} name="then" value="save" pendingText={R.saving}>{R.saveOnly}</SubmitButton>
                     <DictateButton target={`guide-${t.key}`} />
                   </div>
-                  <p className="small muted">The design agent also answers in the chat on the left.</p>
+                  <p className="small muted">{R.alsoChat}</p>
                 </form>
               )}
             </article>
@@ -365,60 +363,59 @@ export default async function RunPage({ params, searchParams }: {
         return (
           <div className="run-help">
           <section className="card todo" id="what-to-do" data-testid="what-to-do">
-            <h2>What you need to do <HelpTip topic="what-you-need-to-do" /></h2>
-            {!failed.length && !critical.length && !waiting.length && !(openQuestions ?? 0) && !heldBlocked.length && <p>{active || workingElsewhere ? "Nothing needs fixing: the work is going." : "Nothing needs fixing. Continue the run when you are ready."}</p>}
-            {workingElsewhere && <p className="small muted">These buttons act on the run that is working ({label(workingElsewhere)}).</p>}
+            <h2>{R.whatToDo} <HelpTip topic="what-you-need-to-do" /></h2>
+            {!failed.length && !critical.length && !waiting.length && !(openQuestions ?? 0) && !heldBlocked.length && <p>{active || workingElsewhere ? R.nothingGoing : R.nothingReady}</p>}
+            {workingElsewhere && <p className="small muted">{R.actOn(label(workingElsewhere))}</p>}
             <div className="issues">
-              {failed.map((t) => issue(t, "failed", plainFailure(t.blocker_reason)))}
-              {critical.map((t) => issue(t, "critical", "Runs leave out critical-risk work unless the project owner includes it. Including it lets the run do this step." + (role === "owner" ? "" : " Only the owner can include it.")))}
-              {heldBlocked.map((t) => issue(t, "waiting_outside", t.blocker_reason ? t.blocker_reason.slice(0, 300) : "It waits for something outside the design work."))}
+              {failed.map((t) => issue(t, "failed", plainFailure(t.blocker_reason, R.failure)))}
+              {critical.map((t) => issue(t, "critical", R.criticalWhy(role === "owner")))}
+              {heldBlocked.map((t) => issue(t, "waiting_outside", t.blocker_reason ? t.blocker_reason.slice(0, 300) : R.outside))}
               {waiting.length > 0 && (
                 <article className="card issue issue-waiting">
-                  <div className="issue-head"><span className="issue-badge issue-badge-waiting">Waiting for you</span><h3>{waiting.length} result{waiting.length > 1 ? "s" : ""} to approve</h3></div>
-                  <p className="issue-reason">VX Design checked {waiting.length > 1 ? "them" : "it"}; approving lets the work move on.</p>
-                  <div className="issue-actions"><a className="btn" href="#approvals">Go to the approvals</a></div>
+                  <div className="issue-head"><span className="issue-badge issue-badge-waiting">{R.waitingYou}</span><h3>{R.toApprove(waiting.length)}</h3></div>
+                  <p className="issue-reason">{R.checked(waiting.length)}</p>
+                  <div className="issue-actions"><a className="btn" href="#approvals">{R.goApprovals}</a></div>
                 </article>
               )}
               {(openQuestions ?? 0) > 0 && (
                 <article className="card issue issue-waiting">
-                  <div className="issue-head"><span className="issue-badge issue-badge-waiting">Questions</span><h3>{openQuestions} question{openQuestions! > 1 ? "s" : ""} for you</h3></div>
-                  <p className="issue-reason">The work does not wait for them, but your answers guide every later step.</p>
-                  <div className="issue-actions"><Link className="btn" href={`/projects/${projectId}/questions`}>Answer the questions</Link></div>
+                  <div className="issue-head"><span className="issue-badge issue-badge-waiting">{R.questions}</span><h3>{R.questionsFor(openQuestions!)}</h3></div>
+                  <p className="issue-reason">{R.questionsText}</p>
+                  <div className="issue-actions"><Link className="btn" href={`/projects/${projectId}/questions`}>{R.answer}</Link></div>
                 </article>
               )}
             </div>
             {skipped.length > 0 && (
               <details className="issue-deferred small" data-testid="skipped">
-                <summary>On hold ({skipped.length}): the steps after them carried on without their result</summary>
+                <summary>{R.onHold(skipped.length)}</summary>
                 <ul>{skipped.map((t) => <li key={t.id} className="row tight"><span>{t.title}{t.skipped_note ? ` (${t.skipped_note})` : ""}</span>
-                  {canControl && <form action={retryStepAndContinue.bind(null, projectId, actRun, t.id)}><SubmitButton variant="secondary" pendingText="…">Do it now</SubmitButton></form>}</li>)}</ul>
+                  {canControl && <form action={retryStepAndContinue.bind(null, projectId, actRun, t.id)}><SubmitButton variant="secondary" pendingText="…">{R.doNow}</SubmitButton></form>}</li>)}</ul>
               </details>
             )}
             {deferred.length > 0 && (
               <details className="issue-deferred small" data-testid="deferred">
-                <summary>Saved for later ({deferred.length})</summary>
+                <summary>{R.savedLater(deferred.length)}</summary>
                 <ul>{deferred.map((t) => <li key={t.id} className="row tight"><span>{t.title}</span>
-                  {canControl && <form action={undeferStep.bind(null, projectId, actRun, t.id)}><SubmitButton variant="secondary" pendingText="Starting…">▶ Bring back and do it now</SubmitButton></form>}</li>)}</ul>
+                  {canControl && <form action={undeferStep.bind(null, projectId, actRun, t.id)}><SubmitButton variant="secondary" pendingText={R.starting + "…"}>{R.bringBack}</SubmitButton></form>}</li>)}</ul>
               </details>
             )}
             {canContinue ? (
               <form className="stack continue-all" id="continue-run" action={continueThisRun.bind(null, projectId, runId)} data-testid="continue-run">
-                <SubmitButton pendingText="Continuing…">{failed.length || critical.length ? "▶ Fix everything above and continue the run" : waiting.length ? "▶ Approve what passed and continue" : "▶ Continue the run"}</SubmitButton>
-                <p className="small muted">This {[failed.length ? `tries the ${failed.length} step(s) that could not finish again` : null, critical.length && role === "owner" ? "includes the critical-risk steps" : null,
-                  "carries on with everything else"].filter(Boolean).join(", ")}.{deferred.length ? ` Steps saved for later are left alone.` : ""}</p>
-                <p className="small" data-testid="run-budget">Spending limits for this run: AI ${Number(run.max_ai_spend_usd).toFixed(0)}, computer time ${Number(run.max_compute_spend_usd).toFixed(0)}. Change them under Options; every button on this page uses the same limits.</p>
-                <details className="small"><summary>Options</summary>
+                <SubmitButton pendingText={R.continuing}>{failed.length || critical.length ? R.fixAll : waiting.length ? R.approveContinue : R.continueRun}</SubmitButton>
+                <p className="small muted">{R.thisWill(failed.length, !!critical.length && role === "owner")}{deferred.length ? R.leftAlone : ""}</p>
+                <p className="small" data-testid="run-budget">{R.limits(Number(run.max_ai_spend_usd).toFixed(0), Number(run.max_compute_spend_usd).toFixed(0))}</p>
+                <details className="small"><summary>{R.options}</summary>
                   <div className="row tight wrap" style={{ marginTop: 8 }}>
-                    <label className="inline">AI limit $<input name="ai" type="number" min={Number(run.max_ai_spend_usd)} step="any" defaultValue={Number(run.max_ai_spend_usd)} style={{ width: "6em" }} /></label>
-                    <label className="inline">computer time limit $<input name="compute" type="number" min={Number(run.max_compute_spend_usd)} step="any" defaultValue={Number(run.max_compute_spend_usd)} style={{ width: "5em" }} /></label>
-                    <label className="inline"><input type="checkbox" name="auto_approve" defaultChecked /> run straight through (accept results that pass the checks)</label>
-                    {failed.length > 0 && <label className="inline"><input type="checkbox" name="retry_failed" value="off" /> don&apos;t try the failed steps again</label>}
-                    {critical.length > 0 && role === "owner" && <label className="inline"><input type="checkbox" name="include_critical" defaultChecked data-testid="include-critical" /> include the critical steps (only the owner can)</label>}
+                    <label className="inline">{R.aiLimit}<input name="ai" type="number" min={Number(run.max_ai_spend_usd)} step="any" defaultValue={Number(run.max_ai_spend_usd)} style={{ width: "6em" }} /></label>
+                    <label className="inline">{R.computeLimit}<input name="compute" type="number" min={Number(run.max_compute_spend_usd)} step="any" defaultValue={Number(run.max_compute_spend_usd)} style={{ width: "5em" }} /></label>
+                    <label className="inline"><input type="checkbox" name="auto_approve" defaultChecked />{R.optStraight}</label>
+                    {failed.length > 0 && <label className="inline"><input type="checkbox" name="retry_failed" value="off" />{R.optNoRetry}</label>}
+                    {critical.length > 0 && role === "owner" && <label className="inline"><input type="checkbox" name="include_critical" defaultChecked data-testid="include-critical" />{R.optCritical}</label>}
                   </div>
                 </details>
-                {runnable.length > 0 && <p className="small muted">Next up: {runnable.map((t) => t.title).slice(0, 4).join(", ")}{runnable.length > 4 ? ` and ${runnable.length - 4} more` : ""}.</p>}
+                {runnable.length > 0 && <p className="small muted">{R.nextUpList(runnable.map((t) => t.title).slice(0, 4).join(", "), runnable.length - 4)}</p>}
               </form>
-            ) : !canControl ? <p className="small muted">The project owner or an engineer continues the run.</p> : null}
+            ) : !canControl ? <p className="small muted">{R.othersContinue}</p> : null}
           </section>
           </div>
         );
@@ -426,36 +423,35 @@ export default async function RunPage({ params, searchParams }: {
 
       {uncovered.length > 0 && (
         <p className="banner banner-warn" data-testid="uncovered">
-          The design computer can&apos;t do these steps right now: {uncovered.map((d) => work(d)).join(", ")}
-          {uncovered.some((d) => ["schematic", "pcb_layout", "manufacturing", "enclosure"].includes(d)) ? ". The circuit and board tools (the \"engineering\" worker) aren't running: check Docker Desktop on the design computer" : ""}
-          {uncovered.includes("sourcing") ? ". No parts service is connected: add the DigiKey or Mouser keys on the design computer" : ""}.
-          These steps wait and start by themselves as soon as it is back.
+          {R.cantDo(uncovered.map((d) => work(d)).join(", "))}
+          {uncovered.some((d) => ["schematic", "pcb_layout", "manufacturing", "enclosure"].includes(d)) ? R.noEngineering : ""}
+          {uncovered.includes("sourcing") ? R.noParts : ""}.{R.waitBack}
         </p>
       )}
-      {noWorker && <p className="banner banner-warn">Nothing has started yet: the design computer hasn&apos;t picked up this run. Check that Docker Desktop is running on it; the run starts by itself when it connects.</p>}
+      {noWorker && <p className="banner banner-warn">{R.noWorker}</p>}
 
       <div className="grid2">
         <div className="card">
-          <h3>How this run works</h3>
+          <h3>{R.how}</h3>
           <dl className="facts small">
-            <dt>Your OK</dt><dd>{({ guided: "asked for every result", professional: "asked only for important results", autonomous: "not asked; it runs on its own within the limits" } as Record<string, string>)[run.mode] ?? run.mode}</dd>
-            <dt>Steps allowed</dt><dd>{(run.allowed_risk_levels as string[]).map((r) => risk(r)).join(", ")}</dd>
-            <dt>Tries</dt><dd>up to {run.max_retries_per_task} more if a step doesn&apos;t finish</dd>
-            <dt>Covers</dt><dd>{run.authorized_task_ids ? `${(run.authorized_task_ids as string[]).length} chosen steps` : "every step of the plan"}</dd>
-            {(run.stop_conditions as { stop_on_failure?: boolean })?.stop_on_failure && <><dt>Stops</dt><dd>at the first step that can&apos;t finish</dd></>}
-            <dt>Started</dt><dd>{run.started_at ? new Date(run.started_at).toLocaleString() : "—"}</dd>
-            {run.finished_at && <><dt>Finished</dt><dd>{new Date(run.finished_at).toLocaleString()}</dd></>}
+            <dt>{R.yourOk}</dt><dd>{R.mode[run.mode] ?? run.mode}</dd>
+            <dt>{R.allowed}</dt><dd>{(run.allowed_risk_levels as string[]).map((r) => risk(r)).join(", ")}</dd>
+            <dt>{R.tries}</dt><dd>{R.triesN(run.max_retries_per_task)}</dd>
+            <dt>{R.covers}</dt><dd>{run.authorized_task_ids ? R.chosen((run.authorized_task_ids as string[]).length) : R.every}</dd>
+            {(run.stop_conditions as { stop_on_failure?: boolean })?.stop_on_failure && <><dt>{R.stops}</dt><dd>{R.stopsFirst}</dd></>}
+            <dt>{R.started}</dt><dd>{run.started_at ? new Date(run.started_at).toLocaleString(tag) : "—"}</dd>
+            {run.finished_at && <><dt>{R.finished}</dt><dd>{new Date(run.finished_at).toLocaleString(tag)}</dd></>}
           </dl>
         </div>
         <div className="card">
-          <h3>Spending</h3>
-          <Meter label="AI" used={aiUsd} max={Number(run.max_ai_spend_usd)} />
-          <Meter label="Computer time" used={computeUsd} max={Number(run.max_compute_spend_usd)} />
+          <h3>{R.spending}</h3>
+          <Meter label={R.ai} used={aiUsd} max={Number(run.max_ai_spend_usd)} of={R.of} />
+          <Meter label={R.computer} used={computeUsd} max={Number(run.max_compute_spend_usd)} of={R.of} />
           {canControl && active && (
             <div className="row" style={{ marginTop: 12 }}>
-              {run.status === "running" && <form action={controlRun.bind(null, projectId, runId, "pause")}><SubmitButton variant="secondary">Pause</SubmitButton></form>}
-              {run.status === "paused" && <form action={controlRun.bind(null, projectId, runId, "resume")}><SubmitButton>Resume</SubmitButton></form>}
-              <form action={controlRun.bind(null, projectId, runId, "cancel")}><SubmitButton variant="danger">Cancel this run</SubmitButton></form>
+              {run.status === "running" && <form action={controlRun.bind(null, projectId, runId, "pause")}><SubmitButton variant="secondary">{R.pausePlain}</SubmitButton></form>}
+              {run.status === "paused" && <form action={controlRun.bind(null, projectId, runId, "resume")}><SubmitButton>{R.resumePlain}</SubmitButton></form>}
+              <form action={controlRun.bind(null, projectId, runId, "cancel")}><SubmitButton variant="danger">{R.cancel}</SubmitButton></form>
             </div>
           )}
         </div>
@@ -463,7 +459,7 @@ export default async function RunPage({ params, searchParams }: {
 
       {waiting.length > 0 && (
         <section id="approvals">
-          <h2>Waiting for your approval</h2>
+          <h2>{R.waitingApproval}</h2>
           {waiting.map((t) => {
             const appr = pendingApproval.get(t.id);
             return (
@@ -476,16 +472,16 @@ export default async function RunPage({ params, searchParams }: {
                   const project = outputsOf(t.id).find((v) => /\/(kicad-project|fab-package|fit-report)$/.test(artifactName(v)));
                   if (render && urlOf.get(render.storage_path)) {
                     return <Link href={`/projects/${projectId}/artifacts/${(project ?? render).id}`}>
-                      <img className="render thumb" src={urlOf.get(render.storage_path)} alt="Board render" /></Link>;
+                      <img className="render thumb" src={urlOf.get(render.storage_path)} alt={R.boardRender} /></Link>;
                   }
                   const svg = outputsOf(t.id).find((v) => artifactName(v).endsWith("/schematic-svg"));
                   const href = svg && urlOf.get(svg.storage_path);
-                  return href ? <Link href={`/projects/${projectId}/artifacts/${svg.id}`}><img className="schematic thumb" src={href} alt="Schematic preview" /></Link> : null;
+                  return href ? <Link href={`/projects/${projectId}/artifacts/${svg.id}`}><img className="schematic thumb" src={href} alt={R.schematicPreview} /></Link> : null;
                 })()}
                 <ul className="small">{outputsOf(t.id).map((v) => (
                   <li key={v.id}>
                     <Link href={`/projects/${projectId}/artifacts/${v.id}`}>{artifactName(v)} v{v.version}</Link>
-                    {urlOf.get(v.storage_path) && <> · <a href={urlOf.get(v.storage_path) ?? undefined}>download</a></>}
+                    {urlOf.get(v.storage_path) && <> · <a href={urlOf.get(v.storage_path) ?? undefined}>{R.download}</a></>}
                     {v.summary && <span className="muted"> — {v.summary}</span>}
                   </li>
                 ))}</ul>
@@ -494,13 +490,13 @@ export default async function RunPage({ params, searchParams }: {
                   return (
                   <form className="stack" action={decideTask.bind(null, projectId, runId, t.id, true)}>
                     <ul className="small decide-effects" data-testid="decide-effects">
-                      <li><strong>Approve:</strong> this result is kept as final{next.length ? ` and ${next.length === 1 ? "the next step" : `the ${next.length} steps`} that build on it can start (${next.join(", ")})` : ""}.</li>
-                      <li><strong>Send back:</strong> the step is done again with your note in mind; this takes another try and a little more AI use, and nothing that builds on it starts until then.</li>
+                      <li><strong>{R.approveLabel}</strong> {R.approveEffect(next as string[])}</li>
+                      <li><strong>{R.sendBackLabel}</strong> {R.sendBackEffect}</li>
                     </ul>
-                    <label>Your note<textarea name="note" rows={2} placeholder="Needed if you send it back: what should change?" /></label>
+                    <label>{R.yourNote}<textarea name="note" rows={2} placeholder={R.notePlaceholder} /></label>
                     <div className="row">
-                      <SubmitButton pendingText="Approving…">Approve</SubmitButton>
-                      <SubmitButton variant="danger" formAction={decideTask.bind(null, projectId, runId, t.id, false)} pendingText="Sending back…">Send back with a note</SubmitButton>
+                      <SubmitButton pendingText={R.approving}>{R.approve}</SubmitButton>
+                      <SubmitButton variant="danger" formAction={decideTask.bind(null, projectId, runId, t.id, false)} pendingText={R.sendingBack}>{R.sendBack}</SubmitButton>
                     </div>
                   </form>
                   );
@@ -512,52 +508,52 @@ export default async function RunPage({ params, searchParams }: {
       )}
 
       <SectionTabs id="run" sections={[
-        ...(report ? [{ key: "report", label: "Summary", content: (
+        ...(report ? [{ key: "report", label: R.summary, content: (
         <section className="report" data-testid="run-report">
-          <h2>What this run did</h2>
+          <h2>{R.whatDid}</h2>
           <div className="card">
             <p><strong>{report.headline}</strong></p>
             {report.stop_reason && <p className="small muted">{report.stop_reason}</p>}
-            {report.next_steps.length > 0 && <><h3>What to do next</h3><ul>{report.next_steps.map((s, i) => <li key={i}>{s}</li>)}</ul></>}
-            {report.outputs.length > 0 && <><h3>What it made</h3><ul>{report.outputs.map((o) => (
+            {report.next_steps.length > 0 && <><h3>{R.nextSteps}</h3><ul>{report.next_steps.map((s, i) => <li key={i}>{s}</li>)}</ul></>}
+            {report.outputs.length > 0 && <><h3>{R.made}</h3><ul>{report.outputs.map((o) => (
               <li key={o.version_id}>
-                <Link href={`/projects/${projectId}/artifacts/${o.version_id}`}>{fileName(o.artifact)}</Link> <span className="muted small">from {titleOfKey.get(o.task_key) ?? o.task_key}{o.version > 1 ? `, version ${o.version}` : ""}</span>
-                <span className={`pill pill-${o.status === "committed" ? "complete" : "awaiting_approval"}`}>{o.status === "committed" ? "accepted" : "waiting for your OK"}</span>
-                {urlOf.get(o.storage_path) && <> · <a href={urlOf.get(o.storage_path) ?? undefined}>download</a></>}
+                <Link href={`/projects/${projectId}/artifacts/${o.version_id}`}>{fileName(o.artifact)}</Link> <span className="muted small">{R.from(titleOfKey.get(o.task_key) ?? o.task_key, o.version)}</span>
+                <span className={`pill pill-${o.status === "committed" ? "complete" : "awaiting_approval"}`}>{o.status === "committed" ? R.accepted : R.waitingYourOk}</span>
+                {urlOf.get(o.storage_path) && <> · <a href={urlOf.get(o.storage_path) ?? undefined}>{R.download}</a></>}
               </li>
             ))}</ul></>}
-            {report.checks.length > 0 && <><h3>VX Design&apos;s checks</h3><ul className="small">{report.checks.map((c, i) => (
-              <li key={i}><span className={`pill pill-check-${c.result}`}>{result(c.result)}</span> <strong>{titleOfKey.get(c.task_key) ?? c.task_key}:</strong> {c.summary} <span className="muted">({EVIDENCE[c.evidence_category] ?? c.evidence_category})</span></li>
+            {report.checks.length > 0 && <><h3>{R.checks}</h3><ul className="small">{report.checks.map((c, i) => (
+              <li key={i}><span className={`pill pill-check-${c.result}`}>{result(c.result)}</span> <strong>{titleOfKey.get(c.task_key) ?? c.task_key}:</strong> {c.summary} <span className="muted">({R.evidence[c.evidence_category] ?? c.evidence_category})</span></li>
             ))}</ul></>}
-            {report.recoveries.length > 0 && <><h3>Interrupted, then carried on</h3><ul className="small">{report.recoveries.map((r) => (
-              <li key={r.execution_id}>{titleOfKey.get(r.task_key) ?? r.task_key}: the computer stopped partway (for example a restart or an update) and another try carried on where it left off.</li>
+            {report.recoveries.length > 0 && <><h3>{R.recovered}</h3><ul className="small">{report.recoveries.map((r) => (
+              <li key={r.execution_id}>{titleOfKey.get(r.task_key) ?? r.task_key}{R.recoveredText}</li>
             ))}</ul></>}
-            <p className="small muted">Spending: AI ${report.costs.ai_usd.toFixed(2)} of ${report.costs.max_ai_usd} · computer time ${report.costs.compute_usd.toFixed(2)} of ${report.costs.max_compute_usd} · written {new Date(report.generated_at).toLocaleString()}</p>
+            <p className="small muted">{R.reportSpend(report.costs.ai_usd.toFixed(2), report.costs.max_ai_usd, report.costs.compute_usd.toFixed(2), report.costs.max_compute_usd, new Date(report.generated_at).toLocaleString(tag))}</p>
           </div>
         </section>
               ) }] : []),
-        { key: "tasks", label: "Steps", badge: (tasks ?? []).length, content: (<>
+        { key: "tasks", label: R.steps, badge: (tasks ?? []).length, content: (<>
       <section>
-        <h2>Tasks</h2>
+        <h2>{R.tasks}</h2>
         <table className="run-tasks">
-          <thead><tr><th>Task</th><th>Status</th><th>Attempts</th><th>Now</th></tr></thead>
+          <thead><tr><th>{R.taskCol}</th><th>{R.statusCol}</th><th>{R.attemptsCol}</th><th>{R.nowCol}</th></tr></thead>
           <tbody>
             {(tasks ?? []).map((t) => {
               const exec = liveExecs.find((e) => e.task_id === t.id);
               return (
                 <tr key={t.id} id={`task-${t.key}`} data-task={t.key} className={inScope(t) ? "" : "out-of-scope"}>
-                  <td>{t.title}<div className="muted small">{work(t.discipline)} · {risk(t.risk_level)}{!inScope(t) && " · not part of this run"} · <span className="mono" title="Step code">{t.key}</span></div></td>
+                  <td>{t.title}<div className="muted small">{work(t.discipline)} · {risk(t.risk_level)}{!inScope(t) && R.notInRun} · <span className="mono" title={R.stepCode}>{t.key}</span></div></td>
                   <td><span className={`pill pill-${t.status}`}>{stepState(t.status)}</span></td>
                   <td>{t.attempts}</td>
                   <td className="small">
-                    {exec ? <>{exec.worker_id}: {lastLog.get(exec.id) ?? "starting"}</> : t.blocker_reason ? <span className="warn-text">{t.blocker_reason}</span> : null}
+                    {exec ? <>{exec.worker_id}: {lastLog.get(exec.id) ?? R.startingLog}</> : t.blocker_reason ? <span className="warn-text">{t.blocker_reason}</span> : null}
                     {(() => {
                       const done = outputsOf(t.id).filter((v) => v.status === "committed");
                       const main = done.find((v) => /\/(kicad-project|brief)$/.test(artifactName(v))) ?? done[0];
                       return main ? (
                         <div><Link href={`/projects/${projectId}/artifacts/${main.id}`}>{artifactName(main)} v{main.version}</Link>{" "}
-                          <span className="pill pill-complete">committed</span>
-                          {done.length > 1 && <span className="muted"> +{done.length - 1} more</span>}</div>
+                          <span className="pill pill-complete">{R.committed}</span>
+                          {done.length > 1 && <span className="muted">{R.more(done.length - 1)}</span>}</div>
                       ) : null;
                     })()}
                   </td>
@@ -569,22 +565,22 @@ export default async function RunPage({ params, searchParams }: {
       </section>
 
         </>) },
-        { key: "activity", label: "Activity", content: (<>
+        { key: "activity", label: R.activity, content: (<>
       <section>
-        <h2>Activity</h2>
-        {!(execs ?? []).length && <p className="muted">No work has started yet.</p>}
+        <h2>{R.activity}</h2>
+        {!(execs ?? []).length && <p className="muted">{R.noWork}</p>}
         {[...(execs ?? [])].reverse().map((e) => (
           <details key={e.id} className="card exec" open={e.status === "running"}>
             <summary>
-              {titleOf.get(e.task_id) ?? keyOf.get(e.task_id)} <span className="muted small">· try {e.attempt}{e.resumed_from_id && " (carried on where it left off)"}</span>
-              <span className={`pill pill-exec-${e.status}`}>{EXEC_STATE[e.status] ?? e.status}</span>
-              <span className="muted small"> {new Date(e.started_at ?? e.heartbeat_at).toLocaleTimeString()}</span>
+              {titleOf.get(e.task_id) ?? keyOf.get(e.task_id)} <span className="muted small">{R.tryOf(e.attempt)}{e.resumed_from_id && R.carried}</span>
+              <span className={`pill pill-exec-${e.status}`}>{R.execState[e.status] ?? e.status}</span>
+              <span className="muted small"> {new Date(e.started_at ?? e.heartbeat_at).toLocaleTimeString(tag)}</span>
             </summary>
             {e.error && <p className="small warn-text">{e.error}</p>}
             {e.summary && <p className="small">{e.summary}</p>}
             <ol className="log mono">
               {(logs ?? []).filter((l) => l.execution_id === e.id).reverse().map((l) => (
-                <li key={l.id} className={`log-${l.level}`}>{new Date(l.created_at).toLocaleTimeString()} {l.message}</li>
+                <li key={l.id} className={`log-${l.level}`}>{new Date(l.created_at).toLocaleTimeString(tag)} {l.message}</li>
               ))}
             </ol>
           </details>
@@ -596,16 +592,16 @@ export default async function RunPage({ params, searchParams }: {
       <RunsSide projectId={projectId} currentRunId={runId}
         runs={(projectRuns ?? []).map((r) => ({ id: r.id, name: label(r), status: r.status, stop_reason: r.stop_reason, spent: r.id === runId ? aiUsd + computeUsd : null, created_at: r.created_at, plan_version: (r.plans as unknown as { version: number } | null)?.version ?? null }))}
         tasks={(tasks ?? []).map((t) => ({ id: t.id, title: t.title, status: t.status, deferred_at: t.deferred_at, skipped_at: t.skipped_at, blocker_reason: t.blocker_reason }))}
-        live={(liveAll ?? []).map((e) => ({ task_id: e.task_id, run_id: e.run_id, title: (e.tasks as unknown as { title: string } | null)?.title ?? "A step" }))} />
+        live={(liveAll ?? []).map((e) => ({ task_id: e.task_id, run_id: e.run_id, title: (e.tasks as unknown as { title: string } | null)?.title ?? R.aStep }))} />
     </main>
   );
 }
 
-function Meter({ label, used, max }: { label: string; used: number; max: number }) {
+function Meter({ label, used, max, of }: { label: string; used: number; max: number; of: (u: string, m: string) => string }) {
   const pct = max > 0 ? Math.min(100, (used / max) * 100) : used > 0 ? 100 : 0;
   return (
     <div className="meter small">
-      <div className="row spread"><span>{label}</span><span>${used.toFixed(2)} of ${max.toFixed(2)}</span></div>
+      <div className="row spread"><span>{label}</span><span>{of(used.toFixed(2), max.toFixed(2))}</span></div>
       <div className="meter-track"><div className={`meter-fill${pct >= 100 ? " over" : ""}`} style={{ width: `${pct}%` }} /></div>
     </div>
   );

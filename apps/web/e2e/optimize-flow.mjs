@@ -99,7 +99,7 @@ try {
   // 1. The owner runs the analysis.
   const page = o.page;
   await page.goto(`${BASE}/projects/${project.id}`);
-  await page.getByRole("link", { name: "Optimize" }).click();
+  await page.getByRole("link", { name: "Optimize", exact: true }).click();
   await page.getByRole("button", { name: "Run the analysis" }).click();
   await page.getByTestId("run-status").filter({ hasText: /^ready$/ }).waitFor({ timeout: 60_000 });
   assert.match(await page.getByTestId("run").innerText(), /sourcing\/sourced-bom[\s\S]*power\/power-budget[\s\S]*found at fixture/);

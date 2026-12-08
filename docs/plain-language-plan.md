@@ -89,4 +89,7 @@ Screen-by-screen translation (after step 9):
 - [x] Plan pages (`lib/plan-words.ts`): the plan at a glance and each plan version (approval, steps by stage with French
   stage names, start-the-work form, decisions). The plan notices and cards shown on several screens (new since the
   plan, plan being made, proposed plan updates) use `lib/plan-card-words.ts`, which client components can import too.
-- [ ] Run page, workspace, reports, questions, To do, save notices, upload boxes, activity feed.
+- [x] Run pages (`lib/run-words.ts`): one run (live panel, what you need to do, controls, approvals, summary, steps,
+  activity), the list of runs, the runs side menu and the run chat. Messages written by the workers (stop reasons,
+  step messages) stay as written.
+- [ ] Workspace, reports, questions, To do, save notices, upload boxes, activity feed.

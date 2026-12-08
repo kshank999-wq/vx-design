@@ -127,6 +127,17 @@ try {
   assert.match(await page.locator("main").innerText(), /Plan v1[\s\S]*1 étape · 0 terminée[\s\S]*Changements[\s\S]*Aucun changement depuis le premier plan/);
   console.log("✓ the plan pages are French");
   await shot(page, "04-plan-fr");
+
+  // A run of that plan, in French: its page, the list of runs and the side menu.
+  const { data: runId } = await api.rpc("authorize_run", { p_plan_id: planId, p_mode: "guided", p_max_ai_spend_usd: 5, p_max_compute_spend_usd: 1, p_name: null });
+  await page.goto(`${BASE}/projects/${project.id}/runs/${runId}`);
+  const runText = await page.locator("main").innerText();
+  for (const re of [/Exécution 1/, /Comment fonctionne cette exécution/, /Votre accord[\s\S]*demandé pour chaque résultat/, /Dépenses/, /Parler à l'agent de conception/, /Étapes de ce plan \(1\)/i])
+    assert.match(runText, re);
+  await page.goto(`${BASE}/projects/${project.id}/runs`);
+  assert.match(await page.locator("main").innerText(), /Exécutions[\s\S]*Chaque exécution suit un plan approuvé[\s\S]*Exécution 1/);
+  console.log("✓ the run pages are French");
+  await shot(page, "05-run-fr");
   console.log("Language flow passed.");
 } catch (e) {
   if (page && process.env.FAIL_SHOT) await page.screenshot({ path: process.env.FAIL_SHOT, fullPage: true });
