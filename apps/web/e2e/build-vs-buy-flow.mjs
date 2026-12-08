@@ -14,6 +14,10 @@ const BASE = process.env.BASE_URL ?? "http://localhost:3000";
 const { SUPABASE_URL: URL, SUPABASE_ANON_KEY: ANON } = process.env;
 if (!URL || !ANON) throw new Error("SUPABASE_URL and SUPABASE_ANON_KEY are required");
 const stamp = Date.now();
+// The module catalog is shared: clear this test's own entries (from earlier runs too), so reruns match only this run's modules.
+const admin = process.env.SUPABASE_SERVICE_ROLE_KEY ? createClient(URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } }) : null;
+const clearTestModules = async () => { if (admin) await admin.from("modules").delete().eq("source_note", "e2e test entry"); };
+await clearTestModules();
 const owner = { email: `bvb-${stamp}@example.test`, password: "correct-horse-battery" };
 
 const browser = await chromium.launch();
@@ -63,4 +67,5 @@ try {
   console.log("Build vs buy flow passed: modules matched with reasons, unconfirmed AI suggestion left out, trade study of module vs custom ranked.");
 } finally {
   await browser.close();
+  await clearTestModules();
 }
