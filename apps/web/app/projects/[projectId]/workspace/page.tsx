@@ -23,6 +23,8 @@ import { type PlanChange } from "@vx/planning";
 import { plainLog } from "@/lib/activity";
 import { words } from "@/lib/words";
 import { getLocale } from "@/lib/i18n";
+import { workspaceWords } from "@/lib/workspace-words";
+import { planWords } from "@/lib/plan-words";
 
 export const maxDuration = 120;
 
@@ -42,6 +44,8 @@ export default async function WorkspacePage({ params, searchParams }: {
 }) {
   const locale = await getLocale();
   const { fileName, runState, stepState } = words(locale);
+  const W = workspaceWords(locale);
+  const stageName = planWords(locale).stage;
   const { projectId } = await params;
   const { view, tab, board: boardParam, error, notice } = await searchParams;
   const { supabase, userId } = await requireUser();
@@ -137,8 +141,8 @@ export default async function WorkspacePage({ params, searchParams }: {
   return (
     <main className="workspace">
       <div className="ws-head">
-        <p className="crumbs">{role === "client" ? <Link href="/projects">Projects</Link> : <><Link href="/projects">Projects</Link> / <Link href={`/projects/${projectId}`}>{ctx.project.name}</Link></>} /</p>
-        <h1>{ctx.project.name} <span className="muted small">workspace</span></h1>
+        <p className="crumbs">{role === "client" ? <Link href="/projects">{W.projects}</Link> : <><Link href="/projects">{W.projects}</Link> / <Link href={`/projects/${projectId}`}>{ctx.project.name}</Link></>} /</p>
+        <h1>{ctx.project.name} <span className="muted small">{W.workspace}</span></h1>
         {role !== "client" && (() => {
           const P = `/projects/${projectId}`;
           const reqs = reqStatus ?? [];
@@ -148,19 +152,19 @@ export default async function WorkspacePage({ params, searchParams }: {
           const doneN = ctx.tasks.filter((t) => t.status === "complete").length;
           const runActive = !!lastRun && ["pending", "running", "paused"].includes(lastRun.status);
           const steps: { key: string; label: string; state: "done" | "now" | "you" | "todo"; detail: string; href: string }[] = [
-            { key: "inputs", label: "Inputs", state: reqs.length ? (open ? "you" : "done") : "now", detail: reqs.length ? (open ? `${open} requirement${open === 1 ? "" : "s"} to confirm` : `${reqs.length} requirements`) : "add specifications", href: `${P}/inputs` },
-            { key: "concept", label: "Concept", state: c.freeze ? "done" : "you", detail: c.freeze ? `frozen: ${c.freeze.name}` : (mockups ?? []).length ? `your mock-up REF-${mockups![0]!.ref_no} is the concept: freeze it` : "freeze the mock-up or a concept", href: `/projects/${projectId}/workspace?tab=concepts` },
-            { key: "plan", label: "Plan", state: ctx.plan ? "done" : latest ? "you" : "todo", detail: ctx.plan ? `v${ctx.plan.version} in use` : latest ? `v${latest.version} waiting: approve it` : "not made yet", href: `${P}/plan` },
-            { key: "design", label: "Design run", state: !ctx.tasks.length ? "todo" : doneN === ctx.tasks.length ? "done" : runActive ? "now" : "you", detail: ctx.tasks.length ? `${doneN} of ${ctx.tasks.length} steps done${runActive ? `, ${runState(lastRun!.status).toLowerCase()}` : lastRun ? `, ${runState(lastRun.status).toLowerCase()}` : ", not started"}` : "after the plan", href: lastRun ? `${P}/runs/${lastRun.id}` : `${P}/runs` },
-            { key: "approvals", label: "Your approvals", state: waitingN || openQs.length ? "you" : "done", detail: [waitingN ? `${waitingN} waiting` : "", openQs.length ? `${openQs.length} question${openQs.length === 1 ? "" : "s"}` : ""].filter(Boolean).join(", ") || "none waiting", href: openQs.length && !waitingN ? `${P}/questions` : "#approvals" },
-            { key: "release", label: "Manufacturer package", state: (releases ?? []).some((r) => r.status === "released") ? "done" : (releases ?? []).length ? "you" : "todo", detail: (releases ?? []).length ? "factory files ready for you to check" : "at the end of the work", href: `${P}/releases` },
+            { key: "inputs", label: W.flow.inputs, state: reqs.length ? (open ? "you" : "done") : "now", detail: reqs.length ? (open ? W.reqsToConfirm(open) : W.reqs(reqs.length)) : W.addSpecs, href: `${P}/inputs` },
+            { key: "concept", label: W.flow.concept, state: c.freeze ? "done" : "you", detail: c.freeze ? W.frozen(c.freeze.name) : (mockups ?? []).length ? W.mockupIsConcept(mockups![0]!.ref_no) : W.freezeIt, href: `/projects/${projectId}/workspace?tab=concepts` },
+            { key: "plan", label: W.flow.plan, state: ctx.plan ? "done" : latest ? "you" : "todo", detail: ctx.plan ? W.inUse(ctx.plan.version) : latest ? W.waitingApprove(latest.version) : W.notMade, href: `${P}/plan` },
+            { key: "design", label: W.flow.design, state: !ctx.tasks.length ? "todo" : doneN === ctx.tasks.length ? "done" : runActive ? "now" : "you", detail: ctx.tasks.length ? `${W.stepsDone(doneN, ctx.tasks.length)}${lastRun ? `, ${runState(lastRun.status).toLowerCase()}` : W.notStarted}` : W.afterPlan, href: lastRun ? `${P}/runs/${lastRun.id}` : `${P}/runs` },
+            { key: "approvals", label: W.flow.approvals, state: waitingN || openQs.length ? "you" : "done", detail: [waitingN ? W.waitingN(waitingN) : "", openQs.length ? W.questionsN(openQs.length) : ""].filter(Boolean).join(", ") || W.noneWaiting, href: openQs.length && !waitingN ? `${P}/questions` : "#approvals" },
+            { key: "release", label: W.flow.release, state: (releases ?? []).some((r) => r.status === "released") ? "done" : (releases ?? []).length ? "you" : "todo", detail: (releases ?? []).length ? W.factoryReady : W.atEnd, href: `${P}/releases` },
           ];
           return (
-            <ol className="flow" data-testid="flow" aria-label="Where the project is">
+            <ol className="flow" data-testid="flow" aria-label={W.whereIs}>
               {steps.map((st, i) => (
                 <li key={st.key} className={`flow-step flow-${st.state}`} data-state={st.state}>
                   <Link href={st.href}><span className="flow-n">{st.state === "done" ? "✓" : i + 1}</span>
-                    <span><span className="flow-label">{st.label}</span><small>{st.state === "you" ? "Your turn: " : st.state === "now" ? "Working: " : ""}{st.detail}</small></span></Link>
+                    <span><span className="flow-label">{st.label}</span><small>{st.state === "you" ? W.yourTurn : st.state === "now" ? W.workingPrefix : ""}{st.detail}</small></span></Link>
                 </li>
               ))}
             </ol>
@@ -170,16 +174,16 @@ export default async function WorkspacePage({ params, searchParams }: {
         <Banner error={error} notice={notice} />
       </div>
 
-      <section className="ws-chat card panel" aria-label="Project chat">
-        <h2 className="panel-head">Design agent</h2>
+      <section className="ws-chat card panel" aria-label={W.chat}>
+        <h2 className="panel-head">{W.agent}</h2>
         <ol className="chat" data-testid="chat">
           {(messages ?? []).map((m) => {
             const d = (m.data ?? {}) as MessageData;
             return (
-              <li key={m.id} className={`msg msg-${m.author_kind}`} title={m.author_kind === "assistant" && d.model ? `Answered by ${d.model}` : undefined}>
+              <li key={m.id} className={`msg msg-${m.author_kind}`} title={m.author_kind === "assistant" && d.model ? W.answeredBy(d.model) : undefined}>
                 <div className="msg-body">{m.body}</div>
                 {d.suggested_requirement_change && (
-                  <div className="small warn-text">Suggested change to the requirements, for the team to look at: {d.suggested_requirement_change}</div>
+                  <div className="small warn-text">{W.suggestedReq}{d.suggested_requirement_change}</div>
                 )}
                 {m.author_kind === "assistant" && <PlanChangeCard projectId={projectId} messageId={m.id} data={d as ChangeData} state={proposals[String(m.id)] ?? null} canDraft={!!canDraft} locale={locale} />}
                 {!!d.references?.length && (
@@ -190,7 +194,7 @@ export default async function WorkspacePage({ params, searchParams }: {
                 {!!d.citations?.length && (
                   <ul className="small cites" data-testid="citations">{d.citations.map((c) => (
                     <li key={c.ref}>[{c.ref}] {c.source_id ? <Link href={`/knowledge/sources/${c.source_id}`}>{c.text}</Link> : c.text}
-                      {c.url && <> · <a href={c.url} target="_blank" rel="noreferrer">official</a></>}</li>
+                      {c.url && <> · <a href={c.url} target="_blank" rel="noreferrer">{W.official}</a></>}</li>
                   ))}</ul>
                 )}
                 {m.author_kind === "assistant" && <div className="msg-tools"><ReadAloud text={m.body} /></div>}
@@ -198,21 +202,21 @@ export default async function WorkspacePage({ params, searchParams }: {
               </li>
             );
           })}
-          {!messages?.length && <li className="muted small">Ask about progress, a report, or what needs your approval.</li>}
+          {!messages?.length && <li className="muted small">{W.askAbout}</li>}
           <ScrollToBottom count={(messages ?? []).length} />
         </ol>
-        <ChatForm projectId={projectId} action={sendMessage.bind(null, projectId, selected ? selected.id : null)} />
-        <CostHint e={chatCost} what="each question" />
+        <ChatForm projectId={projectId} locale={locale} action={sendMessage.bind(null, projectId, selected ? selected.id : null)} />
+        <CostHint e={chatCost} what={W.eachQuestion} />
       </section>
 
-      <section className="ws-view card panel" aria-label="Design viewer">
-        <h2 className="panel-head panel-head-blue">See the design</h2>
+      <section className="ws-view card panel" aria-label={W.viewer}>
+        <h2 className="panel-head panel-head-blue">{W.seeDesign}</h2>
         {role !== "client" && <PlanProposals supabase={supabase} projectId={projectId} canDraft={!!canDraft} />}
         {selected ? (
           <>
             <div className="row spread">
-              <Link href={href()}>← Back to the viewer</Link>
-              <Link href={`/projects/${projectId}/artifacts/${selected.id}`} target="_blank">Open in a new tab</Link>
+              <Link href={href()}>{W.back}</Link>
+              <Link href={`/projects/${projectId}/artifacts/${selected.id}`} target="_blank">{W.newTab}</Link>
             </div>
             <iframe className="ws-frame" src={`/projects/${projectId}/artifacts/${selected.id}?embed=1`} title={selected.name} data-testid="viewer" />
           </>
@@ -222,40 +226,40 @@ export default async function WorkspacePage({ params, searchParams }: {
         )}
       </section>
 
-      <aside className="ws-checklist card panel" aria-label="Checklist" data-testid="checklist">
-        <div className="row spread panel-head"><h2>Agent activity</h2>{live && <><AutoRefresh intervalMs={4000} quiet />
-          <span className="ws-live" data-testid="ws-live"><span className="live-strip-dot" aria-hidden="true" />{ctx.tasks.some((t) => ["running", "validating"].includes(t.status)) ? "Working" : "Live"}</span></>}</div>
+      <aside className="ws-checklist card panel" aria-label={W.checklist} data-testid="checklist">
+        <div className="row spread panel-head"><h2>{W.activity}</h2>{live && <><AutoRefresh intervalMs={4000} quiet />
+          <span className="ws-live" data-testid="ws-live"><span className="live-strip-dot" aria-hidden="true" />{ctx.tasks.some((t) => ["running", "validating"].includes(t.status)) ? W.working : W.live}</span></>}</div>
         {(() => {
           // The next steps of the plan, in order: what the run does next.
           const next = ctx.tasks.filter((t) => ["running", "validating", "ready", "failed", "awaiting_approval"].includes(t.status)).slice(0, 5);
           return next.length > 0 && (<div className="next-steps-box">
-            <h3 className="small">Next steps <span className="muted">(in the order of the plan)</span></h3>
+            <h3 className="small">{W.nextSteps} <span className="muted">{W.inPlanOrder}</span></h3>
             <ol className="next-steps small" data-testid="next-steps">{next.map((t) => (
-              <li key={t.id}><strong>{t.title}</strong> <span className="muted">· {t.status === "running" || t.status === "validating" ? "working now" : t.status === "awaiting_approval" ? "waiting for your OK" : t.status === "failed" ? "could not finish" : "up next"}</span></li>))}</ol>
+              <li key={t.id}><strong>{t.title}</strong> <span className="muted">· {t.status === "running" || t.status === "validating" ? W.workingNow : t.status === "awaiting_approval" ? W.waitingOk : t.status === "failed" ? W.couldNot : W.upNext}</span></li>))}</ol>
           </div>);
         })()}
         {(() => {
           const now = ctx.tasks.filter((t) => ["running", "validating"].includes(t.status));
           const wait = ctx.tasks.filter((t) => t.status === "awaiting_approval");
-          const ago = (iso: string) => { const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000); return m < 1 ? "now" : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`; };
+          const ago = (iso: string) => { const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000); return m < 1 ? W.now : m < 60 ? W.minAgo(m) : W.hAgo(Math.round(m / 60)); };
           return (
             <>
               {openQs.length > 0 && (
                 <div className="ws-questions" id="questions" data-testid="ws-questions">
-                  <p className="ws-approvals-head">{openQs.length} question{openQs.length > 1 ? "s" : ""} for you</p>
-                  <p className="small">The work does not wait: VX Design follows its recommendation until you answer.</p>
+                  <p className="ws-approvals-head">{W.questionsForYou(openQs.length)}</p>
+                  <p className="small">{W.noWait}</p>
                   <ul className="q-titles">{openQs.slice(0, 4).map((q) => <li key={q.id}>{q.question}</li>)}</ul>
-                  {openQs.length > 4 && <p className="small muted">and {openQs.length - 4} more</p>}
-                  <Link className="btn" href={`/projects/${projectId}/questions`} data-testid="answer-questions">Answer the questions</Link>
+                  {openQs.length > 4 && <p className="small muted">{W.andMore(openQs.length - 4)}</p>}
+                  <Link className="btn" href={`/projects/${projectId}/questions`} data-testid="answer-questions">{W.answerQs}</Link>
                 </div>
               )}
               {wait.length > 0 && (
                 <div className="ws-approvals" id="approvals" data-testid="ws-approvals">
-                  <p className="ws-approvals-head">{wait.length} result{wait.length > 1 ? "s" : ""} ready for your go-ahead</p>
-                  <p className="small">VX Design has checked each one. If its checks passed, approving lets the work move on; you don&apos;t need to read circuit drawings.</p>
+                  <p className="ws-approvals-head">{W.resultsReady(wait.length)}</p>
+                  <p className="small">{W.checkedEach}</p>
                   {canDecide && wait.some((t) => verdict(checksOf(t.id)).verdict !== "attention") && (
                     <form action={approvePassed.bind(null, projectId)} className="row tight" style={{ margin: "6px 0 10px" }}>
-                      <SubmitButton pendingText="Approving…">Approve everything that passed ({wait.filter((t) => verdict(checksOf(t.id)).verdict !== "attention").length})</SubmitButton>
+                      <SubmitButton pendingText={W.approving}>{W.approveAll(wait.filter((t) => verdict(checksOf(t.id)).verdict !== "attention").length)}</SubmitButton>
                     </form>
                   )}
                   {wait.map((t) => {
@@ -269,43 +273,43 @@ export default async function WorkspacePage({ params, searchParams }: {
                         <PlainSummary text={t.plain_summary} />
                         <div className={`verdict verdict-${v.verdict}`} data-testid="verdict">{v.verdict === "passed" || v.verdict === "notes" ? "✓ " : v.verdict === "attention" ? "! " : ""}{v.label}</div>
                         {checks.length > 0 && <ul className="plain-checks">{checks.map((c, i) => { const p = plainCheck(c); return <li key={i} className={`pc-${p.level}`}>{p.level === "pass" ? "✓" : p.level === "note" ? "•" : "✕"} {p.text}</li>; })}</ul>}
-                        <details className="small"><summary>Technical details</summary>
+                        <details className="small"><summary>{W.technical}</summary>
                           {a && <p>{a.reason}</p>}
                           <ul>{checks.map((c, i) => <li key={i}>{c.result}: {c.summary}</li>)}</ul>
-                          {o && <p><Link href={href(o.id)}>Open the result in the viewer</Link></p>}
+                          {o && <p><Link href={href(o.id)}>{W.openResult}</Link></p>}
                         </details>
                         {canDecide ? (
                           <form className="stack" action={decideFromWorkspace.bind(null, projectId, t.id, true)}>
                             <ul className="small decide-effects" data-testid="decide-effects">
-                              <li><strong>Approve:</strong> this result is kept as final{nextOf(t.id).length ? ` and ${nextOf(t.id).length === 1 ? "the next step" : `the ${nextOf(t.id).length} steps`} that build on it can start (${nextOf(t.id).join(", ")})` : ""}.</li>
-                              <li><strong>Send back:</strong> the step is done again with your note in mind; this takes another try and a little more AI use, and nothing that builds on it starts until then.</li>
+                              <li><strong>{W.approveLabel}</strong>{W.approveKept}{nextOf(t.id).length ? W.approveNext(nextOf(t.id).length, nextOf(t.id).join(", ")) : ""}.</li>
+                              <li><strong>{W.sendBackLabel}</strong>{W.sendBackText}</li>
                             </ul>
-                            <textarea name="note" rows={2} placeholder="A note (needed if you send it back)" aria-label={`Note for ${t.title}`} />
+                            <textarea name="note" rows={2} placeholder={W.notePlaceholder} aria-label={W.noteFor(t.title)} />
                             <div className="row tight">
-                              <SubmitButton pendingText="Approving…">Approve</SubmitButton>
-                              <SubmitButton variant="danger" formAction={decideFromWorkspace.bind(null, projectId, t.id, false)} pendingText="Sending back…">Send back with a note</SubmitButton>
+                              <SubmitButton pendingText={W.approving}>{W.approve}</SubmitButton>
+                              <SubmitButton variant="danger" formAction={decideFromWorkspace.bind(null, projectId, t.id, false)} pendingText={W.sendingBack}>{W.sendBack}</SubmitButton>
                             </div>
                           </form>
-                        ) : <div className="small muted">Waiting for the owner or a reviewer to OK it.</div>}
+                        ) : <div className="small muted">{W.waitingOwner}</div>}
                       </div>
                     );
                   })}
                 </div>
               )}
-              {now.length > 0 && <div className="ws-now" data-testid="ws-now"><strong>Working on:</strong> {now.map((t) => t.title).join(", ")}</div>}
+              {now.length > 0 && <div className="ws-now" data-testid="ws-now"><strong>{W.workingOn}</strong> {now.map((t) => t.title).join(", ")}</div>}
               {answeredQs.length > 0 && (
                 <details className="ws-log" data-testid="answered-questions">
-                  <summary>Your answers ({answeredQs.length})</summary>
+                  <summary>{W.yourAnswers(answeredQs.length)}</summary>
                   <ol>{answeredQs.map((q) => <li key={q.id}><span className="small">{q.question}</span> → <strong className="small">{q.answer}</strong></li>)}</ol>
                 </details>
               )}
               {activity.length > 0 && (
                 <details className="ws-log" open data-testid="ws-log">
-                  <summary>What the design computer did lately</summary>
+                  <summary>{W.didLately}</summary>
                   <ol>{activity.map((l) => (
                     <li key={l.id} className={`act act-${l.tone}`}><span className="muted small">{ago(l.at)}</span>{" "}
-                      {l.step && <strong className="small">{l.step}: </strong>}{l.text}{l.times > 1 && <span className="muted small"> ({l.times} times)</span>}</li>))}</ol>
-                  <p className="small muted"><Link href={lastRun ? `/projects/${projectId}/runs/${lastRun.id}` : `/projects/${projectId}/runs`}>See everything on the run page</Link></p>
+                      {l.step && <strong className="small">{l.step}: </strong>}{l.text}{l.times > 1 && <span className="muted small">{W.times(l.times)}</span>}</li>))}</ol>
+                  <p className="small muted"><Link href={lastRun ? `/projects/${projectId}/runs/${lastRun.id}` : `/projects/${projectId}/runs`}>{W.seeRun}</Link></p>
                 </details>
               )}
             </>
@@ -315,16 +319,16 @@ export default async function WorkspacePage({ params, searchParams }: {
           <li className={`check check-${stageStep}`} data-status={stageStep} data-testid="stage-step">
             <span className="check-icon" aria-hidden>{ICON[stageStep]}</span>
             <div>
-              <div><Link href={`/projects/${projectId}/stages`}>{cur ? `Stage ${cur.stage}: ${STAGE_NAME[cur.stage]}` : "All stages signed off"}</Link></div>
-              {cur?.stage === "S0" && <div className="small"><Link href={`/projects/${projectId}/wizard`} data-testid="wizard-link">Answer the requirement wizard</Link></div>}
-              <div className="small muted">{signed} of 9 stages signed off{cur ? (cur.blockers.length ? ` · ${cur.blockers.length} thing${cur.blockers.length === 1 ? "" : "s"} to do before you can sign it off` : " · ready for you to sign off") : ""}</div>
+              <div><Link href={`/projects/${projectId}/stages`}>{cur ? W.stageLine(cur.stage, stageName[cur.stage] ?? STAGE_NAME[cur.stage]) : W.allSigned}</Link></div>
+              {cur?.stage === "S0" && <div className="small"><Link href={`/projects/${projectId}/wizard`} data-testid="wizard-link">{W.wizard}</Link></div>}
+              <div className="small muted">{W.signedOf(signed)}{cur ? (cur.blockers.length ? W.thingsToDo(cur.blockers.length) : W.readySign) : ""}</div>
             </div>
           </li>
           <li className={`check check-${conceptStep}`} data-status={conceptStep} data-testid="concept-step">
             <span className="check-icon" aria-hidden>{ICON[conceptStep]}</span>
             <div>
-              <div><Link href={`/projects/${projectId}/workspace?tab=concepts`}>Concept and design freeze</Link></div>
-              <div className="small muted">{c.freeze ? `Frozen: ${c.freeze.name}` : conceptsBusy ? "Generating concepts" : conceptsReady ? "Waiting for your OK: choose a concept and freeze the design" : "Not started"}</div>
+              <div><Link href={`/projects/${projectId}/workspace?tab=concepts`}>{W.conceptFreeze}</Link></div>
+              <div className="small muted">{c.freeze ? W.frozenCap(c.freeze.name) : conceptsBusy ? W.generating : conceptsReady ? W.chooseFreeze : W.notStartedCap}</div>
             </div>
           </li>
           {STAGES.map((stage) => {
@@ -335,7 +339,7 @@ export default async function WorkspacePage({ params, searchParams }: {
             return (
               <li key={stage} className="check-stage" data-stage={stage}>
                 <details open={active}>
-                  <summary><span className="stage-code">{stage}</span> {STAGE_NAME[stage]} <span className="muted small">{done}/{ts.length}</span></summary>
+                  <summary><span className="stage-code">{stage}</span> {stageName[stage] ?? STAGE_NAME[stage]} <span className="muted small">{done}/{ts.length}</span></summary>
                   <ol className="checklist">
                   {ts.map((t) => {
             const a = approvalFor.get(t.id);
@@ -346,7 +350,7 @@ export default async function WorkspacePage({ params, searchParams }: {
                 <div>
                   <div>{o ? <Link href={href(o.id)}>{t.title}</Link> : t.title}</div>
                   <div className="small muted">{stepState(t.status)}</div>
-                  {a && <div className="small"><a href="#approvals"><strong>Waiting for your OK</strong>: see the top of this panel</a></div>}
+                  {a && <div className="small"><a href="#approvals"><strong>{W.waitingYourOk}</strong>{W.seeTop}</a></div>}
                   {!a && t.status === "complete" && t.plain_summary && <PlainSummary text={t.plain_summary} href={o ? href(o.id) : null} />}
                 </div>
               </li>
@@ -357,13 +361,13 @@ export default async function WorkspacePage({ params, searchParams }: {
               </li>
             );
           })}
-          {!ctx.tasks.length && <li className="muted small">The engineering steps appear once the plan is approved.</li>}
+          {!ctx.tasks.length && <li className="muted small">{W.stepsAppear}</li>}
           <li className={`check check-${valStep}`} data-status={valStep} data-testid="validation-step">
             <span className="check-icon" aria-hidden>{ICON[valStep]}</span>
             <div>
-              <div><Link href={`/projects/${projectId}/validation`}>Build and validation</Link></div>
-              <div className="small muted">{!vTested ? "No tests on a real unit recorded yet"
-                : `${vVerified} of ${vm.length} requirements proven by a test${vFailing ? `; ${vFailing} failing` : ""}${(openFaults ?? []).length ? `; ${(openFaults ?? []).length} fault${(openFaults ?? []).length === 1 ? "" : "s"} to fix` : ""}`}</div>
+              <div><Link href={`/projects/${projectId}/validation`}>{W.buildValidation}</Link></div>
+              <div className="small muted">{!vTested ? W.noTests
+                : `${W.proven(vVerified, vm.length)}${vFailing ? W.failing(vFailing) : ""}${(openFaults ?? []).length ? W.faults((openFaults ?? []).length) : ""}`}</div>
             </div>
           </li>
         </ol>

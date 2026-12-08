@@ -3,6 +3,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ProposalState } from "@/lib/plan-proposals";
 import type { Locale } from "@/lib/locale";
+import { workspaceWords } from "@/lib/workspace-words";
 import { ScrollToBottom } from "@/components/ScrollToBottom";
 import { useEffect, useState } from "react";
 import { ChatForm } from "@/components/ChatForm";
@@ -20,6 +21,7 @@ export function ChatDock({ projectId, messages, action, proposals = {}, canDraft
   projectId: string; messages: Msg[]; action: (form: FormData) => void | Promise<void>; proposals?: Record<string, ProposalState>; canDraft?: boolean; locale?: Locale;
 }) {
   const path = usePathname();
+  const W = workspaceWords(locale);
   const [open, setOpen] = useState(false);
   useEffect(() => { try { setOpen(sessionStorage.getItem("vx-chat-dock") === "open"); } catch { /* storage blocked */ } }, []);
   const toggle = () => setOpen((o) => { try { sessionStorage.setItem("vx-chat-dock", o ? "closed" : "open"); } catch { /* storage blocked */ } return !o; });
@@ -27,11 +29,11 @@ export function ChatDock({ projectId, messages, action, proposals = {}, canDraft
   return (
     <div className={`chat-dock${open ? " open" : ""}`} data-testid="chat-dock">
       {open && (
-        <section className="chat-dock-panel card" aria-label="Chat with the design agent">
-          <div className="row spread"><strong>Design agent</strong>
-            <span className="row tight"><Link className="small" href={`/projects/${projectId}/workspace`}>Full chat</Link>
-              <button type="button" className="btn btn-secondary" onClick={toggle} aria-label="Close the chat">✕</button></span></div>
-          <p className="small muted">Ask a question or leave a comment for the design work, from any page.</p>
+        <section className="chat-dock-panel card" aria-label={W.dockLabel}>
+          <div className="row spread"><strong>{W.agent}</strong>
+            <span className="row tight"><Link className="small" href={`/projects/${projectId}/workspace`}>{W.fullChat}</Link>
+              <button type="button" className="btn btn-secondary" onClick={toggle} aria-label={W.closeChat}>✕</button></span></div>
+          <p className="small muted">{W.dockIntro}</p>
           <ol className="chat chat-dock-log">
             {[...messages].reverse().map((m) => (
               <li key={m.id} className={`msg msg-${m.author_kind}`}>
@@ -39,13 +41,13 @@ export function ChatDock({ projectId, messages, action, proposals = {}, canDraft
                 {m.author_kind === "assistant" && <div className="msg-tools"><ReadAloud text={m.body} /></div>}
                 {m.author_kind === "assistant" && !!m.data && <PlanChangeCard projectId={projectId} messageId={m.id} data={m.data as ChangeData} state={proposals[String(m.id)] ?? null} canDraft={canDraft} locale={locale} />}
               </li>))}
-            {!messages.length && <li className="muted small">No messages yet.</li>}
+            {!messages.length && <li className="muted small">{W.noMessages}</li>}
             <ScrollToBottom count={messages.length} />
           </ol>
-          <ChatForm projectId={projectId} action={action} />
+          <ChatForm projectId={projectId} action={action} locale={locale} />
         </section>
       )}
-      {!open && <button type="button" className="btn chat-dock-button" onClick={toggle} data-testid="chat-dock-open">💬 Ask the design agent</button>}
+      {!open && <button type="button" className="btn chat-dock-button" onClick={toggle} data-testid="chat-dock-open">{W.askAgent}</button>}
     </div>
   );
 }

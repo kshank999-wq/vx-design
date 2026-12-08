@@ -2,12 +2,15 @@
 import { DictateButton } from "@/components/VoiceTools";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
+import type { Locale } from "@/lib/locale";
+import { workspaceWords } from "@/lib/workspace-words";
 
 /**
  * The workspace chat box. With JavaScript, the question is sent to the streaming endpoint and the reply appears as
  * it is written; the page then refreshes to show the stored exchange. Without it, the form posts to the server action.
  */
-export function ChatForm({ projectId, action }: { projectId: string; action: (form: FormData) => void | Promise<void> }) {
+export function ChatForm({ projectId, action, locale = "en" }: { projectId: string; action: (form: FormData) => void | Promise<void>; locale?: Locale }) {
+  const W = workspaceWords(locale);
   const router = useRouter();
   const box = useRef<HTMLTextAreaElement>(null);
   const [pending, setPending] = useState<{ question: string; answer: string } | null>(null);
@@ -58,9 +61,9 @@ export function ChatForm({ projectId, action }: { projectId: string; action: (fo
         </ol>
       )}
       <form action={action} onSubmit={onSubmit} className="stack">
-        <textarea ref={box} id="chat-message" name="message" rows={3} required maxLength={4000} placeholder="Ask about the project…" aria-label="Message" />
+        <textarea ref={box} id="chat-message" name="message" rows={3} required maxLength={4000} placeholder={W.askProject} aria-label={W.message} />
         {error && <p role="alert" className="banner banner-error">{error}</p>}
-        <div className="row tight"><button className="btn btn-primary" type="submit" disabled={!!pending}>{pending ? "Answering…" : "Send"}</button>
+        <div className="row tight"><button className="btn btn-primary" type="submit" disabled={!!pending}>{pending ? W.answering : W.send}</button>
           <DictateButton target="chat-message" /></div>
       </form>
     </>

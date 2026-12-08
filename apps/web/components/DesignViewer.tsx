@@ -5,6 +5,8 @@ import { BoardViewer } from "@/components/BoardViewer";
 import { ZoomImage } from "@/components/ZoomImage";
 import { words } from "@/lib/words";
 import { getLocale } from "@/lib/i18n";
+import { workspaceWords } from "@/lib/workspace-words";
+import { localeTag } from "@/lib/plan-card-words";
 
 /**
  * The workspace's design viewer, in tabs like a CAD tool: Files, Schematic, Layout, 3D view and Concepts. Each circuit
@@ -13,7 +15,7 @@ import { getLocale } from "@/lib/i18n";
  * shows reused work from earlier plan versions too.
  */
 export type ViewerTab = "files" | "schematic" | "layout" | "3d" | "concepts";
-const TABS: [ViewerTab, string][] = [["files", "Files"], ["schematic", "Circuit drawing"], ["layout", "Board design"], ["3d", "3D view"], ["concepts", "Concepts"]];
+const TABS: ViewerTab[] = ["files", "schematic", "layout", "3d", "concepts"];
 
 interface Out { id: string; name: string; suffix: string; key: string; status: string; validated: boolean; created_at: string; storage_path: string;
   board: string; title: string; summary: string | null }
@@ -21,7 +23,10 @@ interface Out { id: string; name: string; suffix: string; key: string; status: s
 export async function DesignViewer({ supabase, projectId, tab, board, base }: {
   supabase: SupabaseClient; projectId: string; tab: ViewerTab; board?: string; base: string;
 }) {
-  const { fileName } = words(await getLocale());
+  const locale = await getLocale();
+  const { fileName } = words(locale);
+  const W = workspaceWords(locale);
+  const tag = localeTag(locale);
   const { data: rows } = await supabase.from("artifact_versions")
     .select("id, status, validated_at, storage_path, created_at, summary, artifacts(name), tasks:produced_by_task_id(key, title, board)")
     .eq("project_id", projectId).neq("status", "superseded").order("created_at", { ascending: false }).limit(1500);
@@ -48,13 +53,13 @@ export async function DesignViewer({ supabase, projectId, tab, board, base }: {
   const options = tab === "schematic" ? boardsWith("schematic-svg")
     : tab === "layout" ? boardsWith("render-top")
     : tab === "3d" ? boardsWith("board-glb") : [];
-  const casingChoices = tab === "3d" ? [...(casing ? [["casing", "Casing, put together"]] : []), ...(casingOpen ? [["casing-open", "Casing, laid open"]] : [])] as [string, string][] : [];
+  const casingChoices = tab === "3d" ? [...(casing ? [["casing", W.casingTogether]] : []), ...(casingOpen ? [["casing-open", W.casingOpen]] : [])] as [string, string][] : [];
   const pick = board ?? (tab === "3d" && casingChoices.length ? casingChoices[0]![0] : options[0]?.board);
   const href = (t: ViewerTab, b?: string) => `${base}?tab=${t}${b ? `&board=${encodeURIComponent(b)}` : ""}`;
-  const boardName = (o: Out) => `${o.board === o.key ? o.title : `${o.board} board`}`;
-  const stateOf = (o?: Out | null) => !o ? "" : o.status === "committed" ? "accepted" : o.validated ? "checked, waiting for your OK" : "work in progress, not checked yet";
+  const boardName = (o: Out) => o.board === o.key ? o.title : W.boardOf(o.board);
+  const stateOf = (o?: Out | null) => !o ? "" : o.status === "committed" ? W.accepted : o.validated ? W.checkedWaiting : W.inProgress;
   const stamp = (o?: Out | null) => o ? <span className={`pill pill-${o.status === "committed" ? "complete" : o.validated ? "awaiting_approval" : "running"}`} data-testid="viewer-state">
-    {stateOf(o)} · {new Date(o.created_at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</span> : null;
+    {stateOf(o)} · {new Date(o.created_at).toLocaleString(tag, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</span> : null;
 
   let body: React.ReactNode = null;
   if (tab === "files") {
@@ -64,57 +69,55 @@ export async function DesignViewer({ supabase, projectId, tab, board, base }: {
       <div className="viewer-files" data-testid="viewer-files">
         {[...groups].map(([title, list]) => (
           <details key={title}>
-            <summary><strong>{title}</strong> <span className="muted small">{list.length} file{list.length > 1 ? "s" : ""}</span></summary>
+            <summary><strong>{title}</strong> <span className="muted small">{W.files(list.length)}</span></summary>
             <ul className="list">{list.map((o) => (
               <li key={o.id}><Link href={`/projects/${projectId}/artifacts/${o.id}`} target="_blank" title={o.suffix}>{fileName(o.name)}</Link>
-                <span className="muted small"> · {stateOf(o)} · {new Date(o.created_at).toLocaleDateString()}</span>
+                <span className="muted small"> · {stateOf(o)} · {new Date(o.created_at).toLocaleDateString(tag)}</span>
                 {o.summary && <div className="small muted">{o.summary}</div>}</li>))}</ul>
           </details>
         ))}
       </div>
-    ) : <p className="muted">No files yet: they appear here as steps finish.</p>;
+    ) : <p className="muted">{W.noFiles}</p>;
   } else if (tab === "concepts") {
-    body = <iframe className="ws-frame" src={`/projects/${projectId}/concepts?embed=1`} title="Concepts" data-testid="concepts-viewer" />;
+    body = <iframe className="ws-frame" src={`/projects/${projectId}/concepts?embed=1`} title={W.concepts} data-testid="concepts-viewer" />;
   } else if (pick === "casing" || pick === "casing-open") {
     const o = pick === "casing" ? casing : casingOpen;
     const url = await sign(o ?? undefined);
     body = url ? <>
-      <p className="small muted">{stamp(o)} {pick === "casing"
-        ? "The casing put together: the lid is see-through so you can see how the screen (dark), the boards (green) and the parts sit inside. Drag to turn it, scroll to zoom."
-        : "The casing laid open: the back shell with the boards and screen in it, and the front bezel beside it. Drag to turn it, scroll to zoom."}
-        {o?.summary ? ` ${o.summary}.` : ""} <Link href={`/projects/${projectId}/artifacts/${of("fit-report")[0]?.id ?? o!.id}`} target="_blank">Fit report</Link></p>
+      <p className="small muted">{stamp(o)} {pick === "casing" ? W.casingTogetherText : W.casingOpenText}
+        {o?.summary ? ` ${o.summary}.` : ""} <Link href={`/projects/${projectId}/artifacts/${of("fit-report")[0]?.id ?? o!.id}`} target="_blank">{W.fitReport}</Link></p>
       <BoardViewer src={url} />
     </> : null;
   } else {
     const o = options.find((x) => x.board === pick) ?? options[0];
     if (!o) {
-      body = <p className="muted">{tab === "schematic" ? "No circuit drawings yet." : tab === "layout" ? "No board designs yet." : "No 3D models yet."} They appear here as the steps finish.</p>;
+      body = <p className="muted">{tab === "schematic" ? W.noSchematic : tab === "layout" ? W.noLayout : W.no3d}{W.appearHere}</p>;
     } else if (tab === "schematic") {
       const url = await sign(o);
-      body = url && <><p className="small muted">{stamp(o)} {boardName(o)}: the circuit drawing. Use + and − to zoom, drag to move around.</p><ZoomImage src={url} alt={`Circuit drawing of ${boardName(o)}`} light /></>;
+      body = url && <><p className="small muted">{stamp(o)} {W.schematicText(boardName(o))}</p><ZoomImage src={url} alt={W.schematicAlt(boardName(o))} light /></>;
     } else if (tab === "layout") {
       const bottom = of("render-bottom").find((x) => x.board === o.board);
       const [top, bot] = await Promise.all([sign(o), sign(bottom)]);
       body = <>
-        <p className="small muted">{stamp(o)} {boardName(o)}: the finished board seen from the top{bot ? " and the bottom" : ""}, with its copper tracks. Use + and − to zoom.</p>
-        {top && <ZoomImage src={top} alt={`Top of ${boardName(o)}`} />}
-        {bot && <><h4>Bottom</h4><ZoomImage src={bot} alt={`Bottom of ${boardName(o)}`} /></>}
+        <p className="small muted">{stamp(o)} {W.layoutText(boardName(o), !!bot)}</p>
+        {top && <ZoomImage src={top} alt={W.topOf(boardName(o))} />}
+        {bot && <><h4>{W.bottom}</h4><ZoomImage src={bot} alt={W.bottomOf(boardName(o))} /></>}
       </>;
     } else {
       const [glb, poster] = await Promise.all([sign(o), sign(of("render-3d").find((x) => x.board === o.board))]);
-      body = glb && <><p className="small muted">{stamp(o)} {boardName(o)} with its parts. Drag to turn it, scroll to zoom.</p><BoardViewer src={glb} poster={poster ?? undefined} /></>;
+      body = glb && <><p className="small muted">{stamp(o)} {W.boardText(boardName(o))}</p><BoardViewer src={glb} poster={poster ?? undefined} /></>;
     }
   }
 
   const chips = [...casingChoices, ...options.map((o) => [o.board, boardName(o)] as [string, string])];
   return (
     <div className="design-viewer" data-testid="design-viewer">
-      <nav className="viewer-tabs" aria-label="Design views">
-        {TABS.map(([t, label]) => <Link key={t} href={href(t)} className="viewer-tab" aria-current={t === tab ? "page" : undefined}>{label}</Link>)}
+      <nav className="viewer-tabs" aria-label={W.views}>
+        {TABS.map((t) => <Link key={t} href={href(t)} className="viewer-tab" aria-current={t === tab ? "page" : undefined}>{W.tabs[t]}</Link>)}
         <HelpTip topic="viewer" />
       </nav>
       {chips.length > 1 && (
-        <div className="viewer-boards" aria-label="Choose what to show">
+        <div className="viewer-boards" aria-label={W.chooseShow}>
           {chips.map(([b, label]) => <Link key={b} href={href(tab, b)} className="chip" aria-current={b === pick ? "true" : undefined}>{label}</Link>)}
         </div>
       )}

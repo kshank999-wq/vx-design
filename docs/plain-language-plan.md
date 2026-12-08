@@ -92,4 +92,5 @@ Screen-by-screen translation (after step 9):
 - [x] Run pages (`lib/run-words.ts`): one run (live panel, what you need to do, controls, approvals, summary, steps,
   activity), the list of runs, the runs side menu and the run chat. Messages written by the workers (stop reasons,
   step messages) stay as written.
-- [ ] Workspace, reports, questions, To do, save notices, upload boxes, activity feed.
+- [x] Workspace: progress strip, chat (also the corner chat and the chat box), design viewer tabs and views, agent activity and checklist (`lib/workspace-words.ts`).
+- [ ] Reports, questions, To do, save notices, upload boxes, activity feed.

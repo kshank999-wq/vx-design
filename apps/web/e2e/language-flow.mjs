@@ -138,6 +138,19 @@ try {
   assert.match(await page.locator("main").innerText(), /Exécutions[\s\S]*Chaque exécution suit un plan approuvé[\s\S]*Exécution 1/);
   console.log("✓ the run pages are French");
   await shot(page, "05-run-fr");
+
+  // The workspace in French: progress strip, chat, viewer tabs and the checklist.
+  await page.goto(`${BASE}/projects/${project.id}/workspace`);
+  assert.match(await page.getByTestId("flow").innerText(), /Données[\s\S]*Concept[\s\S]*Plan[\s\S]*v1 en usage[\s\S]*Exécution de conception[\s\S]*Dossier fabricant/);
+  const wsText = await page.locator("main").textContent();
+  for (const re of [/Agent de conception/, /Voir la conception/, /Activité de l'agent/, /Concept et gel de la conception/, /Fabrication et validation/, /Aucun essai sur une unité réelle/])
+    assert.match(wsText, re);
+  for (const name of ["Fichiers", "Schéma électrique", "Circuit imprimé", "Vue 3D", "Concepts"])
+    await page.getByRole("navigation", { name: "Vues de la conception" }).getByRole("link", { name, exact: true }).waitFor();
+  await page.getByRole("button", { name: "Envoyer" }).waitFor();
+  await page.getByPlaceholder("Posez une question sur le projet…").waitFor();
+  console.log("✓ the workspace is French");
+  await shot(page, "06-workspace-fr");
   console.log("Language flow passed.");
 } catch (e) {
   if (page && process.env.FAIL_SHOT) await page.screenshot({ path: process.env.FAIL_SHOT, fullPage: true });
