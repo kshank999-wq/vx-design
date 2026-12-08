@@ -107,7 +107,8 @@ async function assertNoDuplicateWork(runId: string, projectId: string) {
   const execs = await executions(runId);
   const modelCalls = new Map<string, number>();
   for (const e of execs) {
-    const n = (await logs(e.id)).filter((m) => m.startsWith("model call")).length;
+    // The plain-language digest is its own (cheap) call per task; count the design work itself.
+    const n = (await logs(e.id)).filter((m) => m.startsWith("model call") && !m.startsWith("model call (task_digest)")).length;
     modelCalls.set(e.key, (modelCalls.get(e.key) ?? 0) + n);
   }
   for (const key of ["architecture", "power-budget", "envelope"]) {
@@ -125,12 +126,12 @@ async function assertNoDuplicateWork(runId: string, projectId: string) {
 
 test("a run survives its worker being killed mid-task, without duplicate work", { skip, timeout: 120_000 }, async () => {
   const { runId, projectId } = await setupRun("kill");
-  // Worker A pauses after each step, so it can be killed between "draft" and "store".
+  // Worker A pauses after each step, so it can be killed between "draft" and "render" (steps: look, context, draft, ...).
   const a = startWorker("worker-A", { VX_STEP_DELAY_MS: "2000" });
   let b: ChildProcess | undefined;
   try {
     const victim = await waitFor("worker A to checkpoint the drafted brief", async () =>
-      (await executions(runId)).find((e) => e.worker_id === "worker-A" && e.status === "running" && e.checkpoint_seq >= 2));
+      (await executions(runId)).find((e) => e.worker_id === "worker-A" && e.status === "running" && e.checkpoint_seq >= 3));
     await stopWorker(a);   // SIGKILL: no chance to clean up
 
     b = startWorker("worker-B");
@@ -157,7 +158,7 @@ test("a run survives its worker being killed mid-task, without duplicate work", 
     assert.equal(run!.status, "stopped", "the power budget waits for review, so the run stops short of complete");
     assert.equal(report.recoveries.length, 1, "report lists the recovery");
     assert.match(report.headline, /2 of 4 steps done; 1 waiting for your OK; 1 not started yet/);
-    assert.ok(report.next_steps.some((s) => /Review and approve power-budget \(unblocks schematic\)/.test(s)), report.next_steps.join(" | "));
+    assert.ok(report.next_steps.some((s) => /Look at "Power budget" and give your OK \(then "Schematic" can go ahead\)/.test(s)), report.next_steps.join(" | "));
   } finally {
     await stopWorker(a);
     if (b) await stopWorker(b);
