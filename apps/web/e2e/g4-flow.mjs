@@ -96,7 +96,11 @@ try {
   await waitFor("the first run's report", async () => (await admin.from("runs").select("report").eq("id", run1Id).single()).data?.report, 120_000);
   await page.goto(run1);
   // The same run carries on with the layout.
-  await page.getByTestId("continue-run").getByRole("button").first().click();
+  // Stop for approvals: the layout is checked by hand below (continuing otherwise runs straight through).
+  const cont = page.getByTestId("continue-run");
+  await cont.locator("summary", { hasText: "Options" }).click();
+  await cont.getByLabel("run straight through").uncheck();
+  await cont.getByRole("button", { name: /continue/i }).click();
   await page.getByText(/The run continues/).waitFor();
   const run2 = run1;
   console.log("✓ schematic approved; run continued for the layout");
@@ -119,8 +123,8 @@ try {
   await page.getByRole("heading", { name: "Open in KiCad" }).waitFor();
   await page.getByText(/the routed board, linked to each other/).waitFor();
   await page.getByTestId("checks-box").locator("summary").click();
-  await page.getByText(/Board layout rules check: KiCad DRC: 0 errors, 0 warnings, 0 unrouted, 0 waived/).waitFor();
-  await page.getByText(/Schematic parity: the board matches the schematic/).waitFor();
+  await page.getByText(/Board layout rules check: KiCad DRC: 0 errors, 0 warnings, 0 unrouted, 0 waived/).first().waitFor();
+  await page.getByText(/Schematic parity: the board matches the schematic/).first().waitFor();
   await page.getByTestId("board-3d").waitFor();
   await page.waitForFunction(() => document.querySelector("model-viewer")?.loaded === true, null, { timeout: 60_000 });
   await page.waitForTimeout(1000);
