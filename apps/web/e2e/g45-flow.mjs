@@ -119,9 +119,9 @@ try {
   await page.locator(".approval[data-task=fab-package]").getByRole("button", { name: "Approve", exact: true }).click();
   await page.getByText("Approved: outputs committed").waitFor();
   const { data: versions } = await admin.from("artifact_versions").select("status").eq("produced_by_task_id", (await task("fab-package")).id);
-  assert.equal(versions.length, 10);
+  assert.equal(versions.length, 14);  // 10 files plus the IPC-2581, ODB++, IPC-D-356 and DXF exchange formats
   assert.ok(versions.every((v) => v.status === "committed"));
-  console.log("✓ approved: 10 fab package files committed");
+  console.log("✓ approved: 14 fab package files committed");
   console.log("\nG4.5 end-to-end flow passed.");
 } catch (e) {
   console.error("\n✗ G4.5 end-to-end flow failed:", e.message);

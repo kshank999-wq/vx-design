@@ -95,7 +95,7 @@ try {
   const { data: ev } = await admin.from("audit_events").select("payload").eq("project_id", project.id).eq("event_type", "file.infected");
   assert.equal(ev.length, 1);
   assert.ok(ev[0].payload.signature);
-  await page.getByRole("button", { name: "Run the audit" }).click();
+  await page.getByRole("button", { name: "Run the import" }).click();
   await page.getByTestId("audit-status").filter({ hasText: /^failed$/ }).waitFor({ timeout: 60_000 });
   assert.match(await page.locator("main").innerText(), /virus scan found infected files: notes-eicar\.txt/);
   console.log(`✓ EICAR found (${ev[0].payload.signature}): shown as blocked, unreadable, audited, and the Flux audit refuses to run`);

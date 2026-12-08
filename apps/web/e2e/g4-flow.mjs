@@ -95,9 +95,10 @@ try {
   await page.getByText("Approved: outputs committed").waitFor();
   await waitFor("the first run's report", async () => (await admin.from("runs").select("report").eq("id", run1Id).single()).data?.report, 120_000);
   await page.goto(run1);
-  await page.getByRole("button", { name: "Continue in a new run" }).click();
-  await page.waitForURL((u) => /\/runs\/[0-9a-f-]{36}/.test(u.pathname) && !u.pathname.endsWith(run1Id));
-  const run2 = page.url().split("?")[0];
+  // The same run carries on with the layout.
+  await page.getByTestId("continue-run").getByRole("button").first().click();
+  await page.getByText(/The run continues/).waitFor();
+  const run2 = run1;
   console.log("✓ schematic approved; run continued for the layout");
 
   // 2. Layout awaits approval with a 3D render of the routed board.

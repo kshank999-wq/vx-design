@@ -190,10 +190,14 @@ try {
   console.log("✓ architecture approved from the run page; approval order enforced");
 
   // --- What's holding up the design -------------------------------------------------------
-  await page.goto(`${projectUrl}/status`);
+  // Right after the approval a later step can show "can continue now" for a moment, until a worker picks it up.
+  const want = /1 of 6 steps done · 2 waiting for your OK · 3 waiting on other parts/;
+  await waitFor("the status summary to settle", async () => {
+    await page.goto(`${projectUrl}/status`);
+    return want.test(await page.getByTestId("status-summary").innerText());
+  }, 30_000).catch(async () => assert.match(await page.getByTestId("status-summary").innerText(), want));
   const holds = page.getByTestId("holdups");
   await holds.waitFor();
-  assert.match(await page.getByTestId("status-summary").innerText(), /1 of 6 steps done · 2 waiting for your OK · 3 waiting on other parts/);
   const holdText = await holds.innerText();
   assert.match(holdText, /Decisions to make[\s\S]*Your OK on “[^”]+”[\s\S]*To clear it: look at the result[\s\S]*Holds up \d+ steps?:/);
   assert.match(holdText, /Tools[\s\S]*No design computer can do “Circuit drawing” right now[\s\S]*To clear it: start the design computer/);
