@@ -1,6 +1,8 @@
 "use client";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
+import { useLocale } from "./LocaleProvider";
+import { translateNotice } from "@/lib/notice-words";
 
 const KEY = "vx-scroll";
 
@@ -13,6 +15,7 @@ const KEY = "vx-scroll";
 export function ScrollKeeper() {
   const pathname = usePathname();
   const search = useSearchParams();
+  const locale = useLocale();
   const [toast, setToast] = useState<{ text: string; error: boolean } | null>(null);
 
   useEffect(() => {
@@ -32,9 +35,9 @@ export function ScrollKeeper() {
     // After the navigation has rendered (and scrolled to the top), go back.
     const t = setTimeout(() => requestAnimationFrame(() => window.scrollTo({ top: y, behavior: "instant" as ScrollBehavior })), 0);
     const error = search.get("error"), notice = search.get("notice");
-    if ((error || notice) && y > 200) setToast({ text: (error ?? notice)!, error: !!error });
+    if ((error || notice) && y > 200) setToast({ text: translateNotice((error ?? notice)!, locale), error: !!error });
     return () => clearTimeout(t);
-  }, [pathname, search]);
+  }, [pathname, search, locale]);
 
   useEffect(() => {
     if (!toast) return;

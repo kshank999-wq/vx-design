@@ -1,6 +1,8 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { useLocale } from "./LocaleProvider";
+import { workspaceWords } from "@/lib/workspace-words";
 
 interface Live {
   run: { id: string; name: string | null; number?: number | null; status: string; stop_reason: string | null; ai_max: number; ai_spent: number } | null;
@@ -20,6 +22,8 @@ const mmss = (since: string | null, now: number) => {
  * is never reloaded under your hands.
  */
 export function LiveRunStrip({ projectId }: { projectId: string }) {
+  const W = workspaceWords(useLocale());
+  const S = W.strip;
   const [live, setLive] = useState<Live | null>(null);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -38,14 +42,14 @@ export function LiveRunStrip({ projectId }: { projectId: string }) {
   const active = ["pending", "running", "paused"].includes(run.status);
   const waiting = live?.waiting ?? 0;
   const questions = live?.questions ?? 0;
-  const ask = questions > 0 && <Link className="live-strip-need" href={`/projects/${projectId}/questions`} data-testid="live-questions">{questions} question{questions > 1 ? "s" : ""} for you</Link>;
+  const ask = questions > 0 && <Link className="live-strip-need" href={`/projects/${projectId}/questions`} data-testid="live-questions">{W.questionsForYou(questions)}</Link>;
   if (!active && !waiting) {
     return (
       <div className={`live-strip live-strip-idle`} data-testid="live-strip">
         <span className="live-strip-dot idle" aria-hidden="true" />
-        <span>Last run ({run.number ? `Run ${run.number}` : "Run"}) <strong>{run.status}</strong>{run.stop_reason ? `: ${run.stop_reason}` : ""}</span>
+        <span>{S.lastRun}{S.run(run.number)}) <strong>{S.status[run.status] ?? run.status}</strong>{run.stop_reason ? `: ${run.stop_reason}` : ""}</span>
         {ask}
-        <Link className="live-strip-link" href={href}>Open the run</Link>
+        <Link className="live-strip-link" href={href}>{S.open}</Link>
       </div>
     );
   }
@@ -54,17 +58,17 @@ export function LiveRunStrip({ projectId }: { projectId: string }) {
     <div className={`live-strip live-strip-${run.status}`} data-testid="live-strip" role="status" aria-live="polite">
       <span className={`live-strip-dot ${active && run.status !== "paused" ? "" : "idle"}`} aria-hidden="true" />
       <span className="live-strip-main">
-        <strong>{run.number ? `Run ${run.number} ` : "Design run "}{run.status === "paused" ? "paused" : !active ? "stopped" : working.length ? "working" : "in progress"}</strong>
+        <strong>{S.runPrefix(run.number)}{run.status === "paused" ? S.paused : !active ? S.stopped : working.length ? S.working : S.inProgress}</strong>
         {working.length > 0 && <> · {working.map((w, i) => (
           <span key={w.key} className="live-strip-task">{i ? ", " : ""}{w.title} <span className="mono">{mmss(w.started_at, now)}</span>
-            {w.pct != null && <span className={`strip-bar${w.slow ? " slow" : ""}`} title={`about ${w.pct}% (estimate)`}><span style={{ width: `${w.pct}%` }} /></span>}
+            {w.pct != null && <span className={`strip-bar${w.slow ? " slow" : ""}`} title={S.estimate(w.pct)}><span style={{ width: `${w.pct}%` }} /></span>}
             {w.step && working.length === 1 && <span className="live-strip-step"> — {w.step.slice(0, 140)}</span>}</span>))}</>}
-        {active && !working.length && run.status !== "paused" && <span className="muted"> · between tasks</span>}
+        {active && !working.length && run.status !== "paused" && <span className="muted">{S.between}</span>}
       </span>
-      {waiting > 0 && <Link className="live-strip-need" href={`${href}#approvals`}>{waiting} waiting for your approval</Link>}
+      {waiting > 0 && <Link className="live-strip-need" href={`${href}#approvals`}>{S.waiting(waiting)}</Link>}
       {ask}
-      <span className="small muted">AI ${run.ai_spent.toFixed(2)} of ${run.ai_max.toFixed(0)}</span>
-      <Link className="live-strip-link" href={href}>Open the run →</Link>
+      <span className="small muted">{S.ai(run.ai_spent.toFixed(2), run.ai_max.toFixed(0))}</span>
+      <Link className="live-strip-link" href={href}>{S.openArrow}</Link>
     </div>
   );
 }

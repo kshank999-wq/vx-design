@@ -29,7 +29,7 @@ export function typicalSeconds(rows: { discipline: string; started_at: string | 
   return new Map([...by].map(([d, xs]) => [d, median(xs)!]));
 }
 
-export function estimateProgress(p: { discipline: string; startedAt: string | null; lastLog: string | null; typical?: number | null; now?: number }): Progress {
+export function estimateProgress(p: { discipline: string; startedAt: string | null; lastLog: string | null; typical?: number | null; now?: number; locale?: "en" | "fr" }): Progress {
   const now = p.now ?? Date.now();
   const elapsed = p.startedAt ? Math.max(0, (now - new Date(p.startedAt).getTime()) / 1000) : 0;
   const typical = p.typical ?? DEFAULT_SECONDS[p.discipline] ?? 300;
@@ -43,6 +43,11 @@ export function estimateProgress(p: { discipline: string; startedAt: string | nu
   // Time left: from the rounds when they say it is further along than the clock does, else from the typical time.
   const left = roundPct > timePct && frac > 0 ? elapsed * (1 / frac - 1) : Math.max(0, typical - elapsed);
   const slow = elapsed > typical * 1.25 && roundPct <= timePct;
+  if (p.locale === "fr") {
+    const when = slow ? "plus long que d'habitude" : left < 60 ? "moins d'une minute restante" : `environ ${Math.round(left / 60)} min restantes`;
+    const rounds = m && max ? ` · tour ${m[1]} sur ${max} au plus` : "";
+    return { pct, slow, label: `environ ${pct} %${rounds} · ${when}` };
+  }
   const when = slow ? "taking longer than usual" : left < 60 ? "under a minute left" : `about ${Math.round(left / 60)} min left`;
   const rounds = m && max ? ` · round ${m[1]} of up to ${max}` : "";
   return { pct, slow, label: `about ${pct}%${rounds} · ${when}` };

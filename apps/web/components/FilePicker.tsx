@@ -1,5 +1,8 @@
 "use client";
 import { useRef, useState } from "react";
+import { useLocale } from "./LocaleProvider";
+import { uploadWords } from "@/lib/upload-words";
+
 
 const JUNK = /(^|\/)(\.DS_Store|Thumbs\.db|desktop\.ini|\._[^/]*|__MACOSX\/.*)$/i;
 
@@ -29,6 +32,7 @@ export function FilePicker({ label, accept, files, onChange, disabled }: {
   label: string; accept?: string; files: File[]; onChange: (f: File[]) => void; disabled?: boolean;
 }) {
   const [over, setOver] = useState(false);
+  const U = uploadWords(useLocale());
   const fileRef = useRef<HTMLInputElement>(null), dirRef = useRef<HTMLInputElement>(null);
   const add = (more: File[]) => {
     const keep = more.filter((f) => f.size > 0 && !JUNK.test(pathOf(f)));
@@ -49,17 +53,17 @@ export function FilePicker({ label, accept, files, onChange, disabled }: {
       <div className="row">
         <input ref={fileRef} type="file" multiple accept={accept} aria-label={label} disabled={disabled} className="fp-input"
                onChange={(e) => { add([...(e.target.files ?? [])]); e.target.value = ""; }} />
-        <button type="button" className="btn" disabled={disabled} onClick={() => fileRef.current?.click()}>Choose files</button>
-        <input ref={dirRef} type="file" multiple aria-label="Pick a folder" disabled={disabled} className="fp-input"
+        <button type="button" className="btn" disabled={disabled} onClick={() => fileRef.current?.click()}>{U.chooseFiles}</button>
+        <input ref={dirRef} type="file" multiple aria-label={U.pickFolder} disabled={disabled} className="fp-input"
                {...{ webkitdirectory: "", directory: "" }} onChange={(e) => { add([...(e.target.files ?? [])]); e.target.value = ""; }} />
-        <button type="button" className="btn" disabled={disabled} onClick={() => dirRef.current?.click()}>Choose a folder</button>
-        <span className="small muted">or drag files and folders here</span>
+        <button type="button" className="btn" disabled={disabled} onClick={() => dirRef.current?.click()}>{U.chooseFolder}</button>
+        <span className="small muted">{U.orDrag}</span>
       </div>
       {files.length > 0 && (
         <div className="small fp-chosen" data-testid="files-chosen">
-          <strong>{files.length} file(s)</strong>{folders.size ? ` from ${folders.size} folder(s)` : ""} · {(files.reduce((n, f) => n + f.size, 0) / 1048576).toFixed(1)} MB
-          <button type="button" className="btn btn-link" onClick={() => onChange([])} disabled={disabled}>Clear</button>
-          <details><summary>List</summary><ul className="plain">{files.map((f) => <li key={`${pathOf(f)}:${f.size}`}>{pathOf(f)}</li>)}</ul></details>
+          <strong>{U.filesN(files.length)}</strong>{folders.size ? U.fromFolders(folders.size) : ""} · {(files.reduce((n, f) => n + f.size, 0) / 1048576).toFixed(1)} MB
+          <button type="button" className="btn btn-link" onClick={() => onChange([])} disabled={disabled}>{U.clear}</button>
+          <details><summary>{U.list}</summary><ul className="plain">{files.map((f) => <li key={`${pathOf(f)}:${f.size}`}>{pathOf(f)}</li>)}</ul></details>
         </div>
       )}
     </div>

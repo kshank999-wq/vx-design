@@ -77,6 +77,12 @@ try {
   await page.waitForURL(/step=2/);
   assert.match(await page.getByTestId("setup-step").innerText(), /Montrez à quoi il devrait ressembler/);
   assert.match(await page.getByTestId("readiness").innerText(), /éléments sur 11 remplis/);
+  // The save notice and the upload box are French too.
+  assert.match(await page.locator("p.banner-notice").innerText(), /Projet enregistré\.|Informations enregistrées\./);
+  const picker = page.getByTestId("file-picker").first();
+  for (const name of ["Choisir des fichiers", "Choisir un dossier"]) await picker.getByRole("button", { name }).waitFor();
+  assert.match(await picker.innerText(), /ou glissez ici des fichiers et des dossiers/);
+  await page.getByRole("button", { name: "Ajouter les références" }).waitFor();
   console.log("✓ the guided set-up is French and saves");
   await shot(page, "02-setup-fr");
 
@@ -164,6 +170,10 @@ try {
     assert.match(qText, re);
   await page.getByRole("button", { name: "Utiliser la recommandation" }).click();
   await page.getByTestId("all-answered").getByText("✓ Toutes les questions ont une réponse.").waitFor();
+  assert.equal(await page.locator("p.banner-notice").innerText(), "Enregistré : les prochaines étapes suivront votre réponse.");
+  const toast = page.getByTestId("toast");
+  if (await toast.count()) assert.equal(await toast.getAttribute("data-text"), "Enregistré : les prochaines étapes suivront votre réponse.");
+  assert.match(await page.getByTestId("live-strip").innerText(), /Exécution 1 en cours[\s\S]*IA 0,00 \$ sur 5 \$[\s\S]*Ouvrir l'exécution/);
   assert.match(await page.getByTestId("answered-questions").textContent(), /Vos réponses \(1\)[\s\S]*Recommandation utilisée/);
   await page.goto(`${BASE}/projects/${project.id}/todo`);
   assert.match(await page.getByTestId("todo-meta").innerText(), /plan v1 · .* · 1 ouvert/);

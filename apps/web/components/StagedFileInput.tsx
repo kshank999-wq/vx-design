@@ -1,6 +1,9 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { useLocale } from "./LocaleProvider";
+import { uploadWords } from "@/lib/upload-words";
+
 
 /**
  * A file field whose file goes straight from the browser to a private staging folder in storage, so large files never
@@ -12,6 +15,7 @@ export function StagedFileInput({ name, bucket, prefix, accept, required, label,
   name: string; bucket: "project-files" | "knowledge-files"; prefix: string; accept?: string; required?: boolean;
   label?: string; ariaLabel?: string;
 }) {
+  const U = uploadWords(useLocale());
   const input = useRef<HTMLInputElement>(null);
   const [staged, setStaged] = useState<{ ref: string; name: string; type: string } | null>(null);
   const [state, setState] = useState<"idle" | "uploading" | "error">("idle");
@@ -27,7 +31,7 @@ export function StagedFileInput({ name, bucket, prefix, accept, required, label,
       if (!busy.current) return;
       e.preventDefault(); e.stopImmediatePropagation();
       pending.current = e.submitter;
-      setMessage("Finishing the upload, then submitting…");
+      setMessage(U.finishing);
     };
     form.addEventListener("submit", hold, true);
     return () => form.removeEventListener("submit", hold, true);
@@ -37,7 +41,7 @@ export function StagedFileInput({ name, bucket, prefix, accept, required, label,
     const f = e.target.files?.[0];
     setStaged(null);
     if (!f) { setState("idle"); return; }
-    busy.current = true; setState("uploading"); setMessage(`Uploading ${(f.size / 1048576).toFixed(1)} MB…`);
+    busy.current = true; setState("uploading"); setMessage(U.uploadingMb(f.size));
     const path = `${prefix}/${crypto.randomUUID()}/${f.name.replace(/[^\w.-]+/g, "_").slice(-120) || "file"}`;
     const { error } = await createClient().storage.from(bucket).upload(path, f, { contentType: f.type || "application/octet-stream", upsert: false });
     busy.current = false;
@@ -46,15 +50,15 @@ export function StagedFileInput({ name, bucket, prefix, accept, required, label,
       if (f.size > 3 * 1048576) {
         pending.current = undefined;
         if (input.current) input.current.value = "";
-        setState("error"); setMessage(`Could not upload ${f.name} (${error.message}). Check the connection and choose the file again.`);
+        setState("error"); setMessage(U.couldNotUploadAgain(f.name, error.message));
         return;
       }
-      setState("error"); setMessage(`Could not stage the file (${error.message}); it will be sent with the form instead.`);
+      setState("error"); setMessage(U.couldNotStage(error.message));
       if (pending.current !== undefined) { const s = pending.current; pending.current = undefined; setTimeout(() => input.current?.form?.requestSubmit(s instanceof HTMLButtonElement ? s : undefined), 0); }
       return;
     }
     setStaged({ ref: `${bucket}:${path}`, name: f.name, type: f.type });
-    setState("idle"); setMessage("Ready.");
+    setState("idle"); setMessage(U.ready);
     if (pending.current !== undefined) {
       const submitter = pending.current;
       pending.current = undefined;

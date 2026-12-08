@@ -11,6 +11,7 @@ import "./globals.css";
 import { LanguagePicker } from "@/components/LanguagePicker";
 import { chrome } from "@/lib/chrome";
 import { getLocale } from "@/lib/i18n";
+import { LocaleProvider } from "@/components/LocaleProvider";
 import { LOCALES } from "@/lib/locale";
 
 export const metadata: Metadata = {
@@ -44,6 +45,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <script dangerouslySetInnerHTML={{ __html: "try{var t=localStorage.getItem('vx-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}" }} />
       </head>
       <body>
+        <LocaleProvider locale={locale}>
         <header className="topbar">
           <Link href="/projects" className="brand" aria-label={t.home}><img src="/logo.png" alt="VX Design" width={291} height={96} /></Link>
           <TopNav links={links} label={t.main} />
@@ -61,6 +63,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         </header>
         {children}
         <Suspense fallback={null}><ScrollKeeper /></Suspense>
+        </LocaleProvider>
       </body>
     </html>
   );

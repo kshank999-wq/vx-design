@@ -147,6 +147,21 @@ export const en = {
   proven: (v: number, n: number): string => `${v} of ${n} requirements proven by a test`,
   failing: (n: number): string => `; ${n} failing`,
   faults: (n: number): string => `; ${n} fault${s(n, "", "s")} to fix`,
+
+  // The live run strip under the project menu
+  strip: {
+    lastRun: "Last run (",
+    run: (n: number | null | undefined): string => (n ? `Run ${n}` : "Run"),
+    runPrefix: (n: number | null | undefined): string => (n ? `Run ${n} ` : "Design run "),
+    status: { pending: "pending", running: "running", paused: "paused", completed: "completed", failed: "failed", canceled: "canceled", stopped: "stopped" } as Record<string, string>,
+    paused: "paused", stopped: "stopped", working: "working", inProgress: "in progress",
+    estimate: (p: number): string => `about ${p}% (estimate)`,
+    between: " · between tasks",
+    waiting: (n: number): string => `${n} waiting for your approval`,
+    ai: (spent: string, max: string): string => `AI $${spent} of $${max}`,
+    open: "Open the run",
+    openArrow: "Open the run →",
+  },
 };
 
 export type WorkspaceWords = typeof en;
@@ -289,6 +304,20 @@ const fr: WorkspaceWords = {
   proven: (v, n) => `${v} ${fp(v, "exigence prouvée", "exigences prouvées")} par un essai sur ${n}`,
   failing: (n) => ` ; ${n} en échec`,
   faults: (n) => ` ; ${n} ${fp(n, "défaut", "défauts")} à corriger`,
+
+  strip: {
+    lastRun: "Dernière exécution (",
+    run: (n) => (n ? `Exécution ${n}` : "Exécution"),
+    runPrefix: (n) => (n ? `Exécution ${n} ` : "Exécution de conception "),
+    status: { pending: "en attente", running: "en cours", paused: "en pause", completed: "terminée", failed: "échouée", canceled: "annulée", stopped: "arrêtée" },
+    paused: "en pause", stopped: "arrêtée", working: "au travail", inProgress: "en cours",
+    estimate: (p) => `environ ${p} % (estimation)`,
+    between: " · entre deux étapes",
+    waiting: (n) => `${n} en attente de votre accord`,
+    ai: (spent, max) => `IA ${spent.replace(".", ",")} $ sur ${max} $`,
+    open: "Ouvrir l'exécution",
+    openArrow: "Ouvrir l'exécution →",
+  },
 };
 
 const ALL: Record<Locale, WorkspaceWords> = { en, fr };

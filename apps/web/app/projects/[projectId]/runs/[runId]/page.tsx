@@ -254,7 +254,7 @@ export default async function RunPage({ params, searchParams }: {
                     {t?.description && <span className="live-goal" data-testid="live-goal"><ReadMore label={<strong>{R.doingNow}</strong>} text={t.description} lines={3} /></span>}
                     {(() => { const g = (liveGuidance ?? []).filter((n) => n.task_id === e.task_id);
                       return g.length > 0 && <span className="live-goal live-guided" data-testid="live-guidance"><ReadMore label={<strong>{R.guidance}</strong>} text={g[0]!.note + (g.length > 1 ? R.earlierNotes(g.length - 1) : "")} lines={2} /></span>; })()}
-                    {(() => { const pr = estimateProgress({ discipline: t?.discipline ?? "", startedAt: e.started_at, lastLog: lastLog.get(e.id) ?? null, typical: typical.get(t?.discipline ?? "") });
+                    {(() => { const pr = estimateProgress({ discipline: t?.discipline ?? "", startedAt: e.started_at, lastLog: lastLog.get(e.id) ?? null, typical: typical.get(t?.discipline ?? ""), locale });
                       return (<span className="step-progress" data-testid="step-progress" title={R.progressTitle}>
                         <span className={`step-bar${pr.slow ? " slow" : ""}`}><span style={{ width: `${pr.pct}%` }} /></span>
                         <span className="small muted">{pr.label} {R.estimate}</span></span>); })()}</span>
@@ -309,7 +309,7 @@ export default async function RunPage({ params, searchParams }: {
               <p className="issue-reason"><strong>{R.problem}</strong> {reason}</p>
               {notes.length > 0 && <div className="issue-notes small"><strong>{R.guidanceSoFar}</strong><ul>{notes.map((g, i) => <li key={i}>{g.note} <span className="muted">({new Date(g.created_at).toLocaleString(tag)})</span></li>)}</ul></div>}
               {canControl && retryable && (() => {
-                const ideas = stepSuggestions(t.blocker_reason, notes.map((g) => g.note));
+                const ideas = stepSuggestions(t.blocker_reason, notes.map((g) => g.note), locale);
                 return ideas.length > 0 && (
                   <div className="issue-suggest" data-testid="suggestions">
                     <p className="small"><strong>{R.suggested}</strong>{R.suggestedText}</p>

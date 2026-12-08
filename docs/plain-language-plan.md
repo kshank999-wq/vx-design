@@ -95,4 +95,5 @@ Screen-by-screen translation (after step 9):
 - [x] Workspace: progress strip, chat (also the corner chat and the chat box), design viewer tabs and views, agent activity and checklist (`lib/workspace-words.ts`).
 - [x] Reports: the plain summary of every report, section titles, check sentences and verdicts, and the result page (`components/ReportSummary.tsx`, `lib/plain-checks.ts`, `lib/report-words.ts`). The technical tables under "The technical detail" stay in English: they are for engineers and quote the tools' own terms.
 - [x] Questions and To do (`lib/questions-words.ts`): the questions, choices, answers and read-aloud text; the printable file checklist.
-- [ ] Save notices, upload boxes, activity feed.
+- [x] Save notices (`lib/notice-words.ts`: the banner and the scroll toast look up the English sentence; unknown ones show as written), upload boxes and the file picker (`lib/upload-words.ts`), the live run strip, step progress and fix suggestions. Client components read the language from `useLocale()` (`components/LocaleProvider.tsx`). Guidance saved from a suggestion stays English: it is written for the design agent.
+- [ ] Activity feed.
