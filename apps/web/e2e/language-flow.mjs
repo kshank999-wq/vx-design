@@ -17,8 +17,9 @@ const { chromium } = require("playwright");
 const { createClient } = createRequire(join(here, "../../../services/orchestrator/package.json"))("@supabase/supabase-js");
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3000";
-const { SUPABASE_URL: URL, SUPABASE_ANON_KEY: ANON } = process.env;
-if (!URL || !ANON) throw new Error("SUPABASE_URL and SUPABASE_ANON_KEY are required");
+const { SUPABASE_URL: URL, SUPABASE_ANON_KEY: ANON, SUPABASE_SERVICE_ROLE_KEY: SERVICE } = process.env;
+if (!URL || !ANON || !SERVICE) throw new Error("SUPABASE_URL, SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY are required");
+const admin = createClient(URL, SERVICE, { auth: { persistSession: false } });
 const SHOTS = process.env.SCREENSHOTS;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: join(SHOTS, `${name}.png`), fullPage: true }); };
@@ -151,6 +152,26 @@ try {
   await page.getByPlaceholder("Posez une question sur le projet…").waitFor();
   console.log("✓ the workspace is French");
   await shot(page, "06-workspace-fr");
+
+  // Questions and To do in French (a question and a file to get, as finished work would raise them).
+  assert.ifError((await admin.from("project_questions").insert({ project_id: project.id, question: "Which markets will you sell in first?",
+    why: "It decides which radio certifications to plan for.", recommendation: "US only", options: ["US only", "US and EU"] })).error);
+  assert.ifError((await admin.from("owner_file_tasks").insert({ project_id: project.id, kind: "3d_model", mpn: "GS-12-1404", manufacturer: "Amphenol FCI",
+    title: "Get the 3D model (STEP file) for GS-12-1404 by Amphenol FCI", why: "J4 (display connector): exact casing fit." })).error);
+  await page.goto(`${BASE}/projects/${project.id}/questions`);
+  const qText = await page.locator("main").textContent();
+  for (const re of [/Questions pour vous/, /1 question ouverte venant de 1 étape/, /Pourquoi c'est important :/, /★ Recommandé/, /J'ai une question à ce sujet/, /Choisissez-en un\./])
+    assert.match(qText, re);
+  await page.getByRole("button", { name: "Utiliser la recommandation" }).click();
+  await page.getByTestId("all-answered").getByText("✓ Toutes les questions ont une réponse.").waitFor();
+  assert.match(await page.getByTestId("answered-questions").textContent(), /Vos réponses \(1\)[\s\S]*Recommandation utilisée/);
+  await page.goto(`${BASE}/projects/${project.id}/todo`);
+  assert.match(await page.getByTestId("todo-meta").innerText(), /plan v1 · .* · 1 ouvert/);
+  const tText = await page.locator("main").textContent();
+  for (const re of [/À faire : fichiers à obtenir/, /Modèle 3D \(fichier STEP\)/, /Composant/, /Confié à :/, /Le chercher sur le Web/])
+    assert.match(tText, re);
+  await page.getByRole("button", { name: "🖨 Imprimer la liste" }).waitFor();
+  console.log("✓ the Questions and To do pages are French");
   console.log("Language flow passed.");
 } catch (e) {
   if (page && process.env.FAIL_SHOT) await page.screenshot({ path: process.env.FAIL_SHOT, fullPage: true });

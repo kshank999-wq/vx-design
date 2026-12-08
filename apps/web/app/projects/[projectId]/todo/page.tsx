@@ -7,8 +7,11 @@ import { SubmitButton } from "@/components/SubmitButton";
 import { refreshFileTasks } from "@/components/FileTasks";
 import { requireUser } from "@/lib/auth";
 import { setFileTask } from "./actions";
+import { getLocale } from "@/lib/i18n";
+import { questionsWords } from "@/lib/questions-words";
+import { localeTag } from "@/lib/plan-card-words";
 
-const KIND: Record<string, string> = { datasheet: "Datasheet", "3d_model": "3D model (STEP file)", drawing: "Drawing", other: "File" };
+
 const SEARCH: Record<string, string> = { datasheet: "datasheet pdf", "3d_model": "STEP 3D model download", drawing: "mechanical drawing pdf", other: "" };
 
 /**
@@ -19,6 +22,9 @@ const SEARCH: Record<string, string> = { datasheet: "datasheet pdf", "3d_model":
 export default async function TodoPage({ params, searchParams }: {
   params: Promise<{ projectId: string }>; searchParams: Promise<{ error?: string; notice?: string }>;
 }) {
+  const locale = await getLocale();
+  const T = questionsWords(locale);
+  const tag = localeTag(locale);
   const { projectId } = await params;
   const { error, notice } = await searchParams;
   const { supabase, userId } = await requireUser();
@@ -34,23 +40,22 @@ export default async function TodoPage({ params, searchParams }: {
     .eq("project_id", projectId).order("created_at");
   const open = (rows ?? []).filter((r) => r.status === "open");
   const closed = (rows ?? []).filter((r) => r.status !== "open");
-  const today = new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
+  const today = new Date().toLocaleDateString(tag, { year: "numeric", month: "long", day: "numeric" });
 
   return (
     <main className="todo-page">
-      <p className="crumbs no-print"><Link href="/projects">Projects</Link> / <Link href={`/projects/${projectId}`}>{project.name}</Link> /</p>
+      <p className="crumbs no-print"><Link href="/projects">{T.projects}</Link> / <Link href={`/projects/${projectId}`}>{project.name}</Link> /</p>
       <div className="todo-head">
         <div>
-          <h1>To do: files to get <HelpTip topic="to-do" /></h1>
-          <p className="todo-meta" data-testid="todo-meta"><strong>{project.name}</strong>{plan ? <> · plan v{plan.version}</> : null} · {today} · {open.length} open{closed.length ? `, ${closed.length} done` : ""}</p>
+          <h1>{T.todoTitle} <HelpTip topic="to-do" /></h1>
+          <p className="todo-meta" data-testid="todo-meta"><strong>{project.name}</strong>{plan ? T.planV(plan.version) : null} · {today} · {T.openN(open.length)}{closed.length ? T.doneN(closed.length) : ""}</p>
         </div>
-        <PrintButton />
+        <PrintButton label={T.print} />
       </div>
       <Banner error={error} notice={notice} />
-      <p className="lead no-print">Files the design work needs that manufacturers publish on their websites. Download each one, then upload it on
-        {" "}<Link href={`/projects/${projectId}/inputs`}>Inputs</Link> and add it to the part: the item ticks itself off. Print the list to hand items out.</p>
+      <p className="lead no-print">{T.todoLead[0]}<Link href={`/projects/${projectId}/inputs`}>{T.inputs}</Link>{T.todoLead[1]}</p>
 
-      {open.length === 0 && <p className="card">Nothing to do right now. New items appear here when the design work needs a file.</p>}
+      {open.length === 0 && <p className="card">{T.nothing}</p>}
       <ol className="todo-list" data-testid="todo-list">
         {open.map((r, i) => {
           const q = encodeURIComponent([r.mpn, r.manufacturer, SEARCH[r.kind] ?? ""].filter(Boolean).join(" "));
@@ -59,20 +64,20 @@ export default async function TodoPage({ params, searchParams }: {
             <li key={r.id} id={`item-${r.id}`} className="todo-item">
               <div className="todo-check" aria-hidden="true" />
               <div className="todo-body">
-                <div className="todo-title"><span className="todo-n">{i + 1}.</span> <strong>{r.title}</strong> <span className="pill">{KIND[r.kind] ?? r.kind}</span></div>
+                <div className="todo-title"><span className="todo-n">{i + 1}.</span> <strong>{r.title}</strong> <span className="pill">{T.kind[r.kind] ?? r.kind}</span></div>
                 <dl className="todo-facts">
-                  {r.mpn && <><dt>Part</dt><dd><span className="mono">{r.mpn}</span>{r.manufacturer ? ` · ${r.manufacturer}` : ""}</dd></>}
-                  {r.why && <><dt>Why</dt><dd>{r.why}</dd></>}
-                  {r.where_to_look && <><dt>Where</dt><dd>{r.where_to_look}</dd></>}
-                  {step && <><dt>Asked by</dt><dd>the step "{step}"</dd></>}
-                  <dt>Added</dt><dd>{new Date(r.created_at).toLocaleDateString()}</dd>
+                  {r.mpn && <><dt>{T.part}</dt><dd><span className="mono">{r.mpn}</span>{r.manufacturer ? ` · ${r.manufacturer}` : ""}</dd></>}
+                  {r.why && <><dt>{T.why}</dt><dd>{r.why}</dd></>}
+                  {r.where_to_look && <><dt>{T.where}</dt><dd>{r.where_to_look}</dd></>}
+                  {step && <><dt>{T.askedBy}</dt><dd>{T.theStep(step)}</dd></>}
+                  <dt>{T.added}</dt><dd>{new Date(r.created_at).toLocaleDateString(tag)}</dd>
                 </dl>
-                <div className="todo-assign">Assigned to: <span className="todo-line" /> Done on: <span className="todo-line short" /></div>
+                <div className="todo-assign">{T.assignedTo}<span className="todo-line" />{T.doneOn}<span className="todo-line short" /></div>
                 <div className="row tight wrap no-print">
-                  {r.mpn && <a className="btn btn-small" href={`https://www.google.com/search?q=${q}`} target="_blank" rel="noreferrer">Search the web for it ↗</a>}
-                  <Link className="btn btn-small" href={`/projects/${projectId}/inputs`}>Upload it on Inputs</Link>
-                  {canEdit && <form action={setFileTask.bind(null, projectId, r.id, "done")}><SubmitButton variant="secondary">✓ Done</SubmitButton></form>}
-                  {canEdit && <form action={setFileTask.bind(null, projectId, r.id, "not_needed")}><SubmitButton variant="secondary">Not needed</SubmitButton></form>}
+                  {r.mpn && <a className="btn btn-small" href={`https://www.google.com/search?q=${q}`} target="_blank" rel="noreferrer">{T.searchWeb}</a>}
+                  <Link className="btn btn-small" href={`/projects/${projectId}/inputs`}>{T.uploadOn}</Link>
+                  {canEdit && <form action={setFileTask.bind(null, projectId, r.id, "done")}><SubmitButton variant="secondary">{T.done}</SubmitButton></form>}
+                  {canEdit && <form action={setFileTask.bind(null, projectId, r.id, "not_needed")}><SubmitButton variant="secondary">{T.notNeeded}</SubmitButton></form>}
                 </div>
               </div>
             </li>
@@ -82,10 +87,10 @@ export default async function TodoPage({ params, searchParams }: {
 
       {closed.length > 0 && (
         <details className="no-print todo-closed">
-          <summary>Done or not needed ({closed.length})</summary>
+          <summary>{T.closed(closed.length)}</summary>
           <ul className="list">{closed.map((r) => (
-            <li key={r.id}>{r.status === "done" ? "✓" : "–"} {r.title} <span className="muted small">· {r.status === "done" ? "done" : "not needed"}{r.closed_at ? ` ${new Date(r.closed_at).toLocaleDateString()}` : ""}</span>
-              {canEdit && <form action={setFileTask.bind(null, projectId, r.id, "open")} style={{ display: "inline", marginLeft: 8 }}><SubmitButton variant="secondary">Open again</SubmitButton></form>}</li>))}</ul>
+            <li key={r.id}>{r.status === "done" ? "✓" : "–"} {r.title} <span className="muted small">· {r.status === "done" ? T.doneWord : T.notNeededWord}{r.closed_at ? ` ${new Date(r.closed_at).toLocaleDateString(tag)}` : ""}</span>
+              {canEdit && <form action={setFileTask.bind(null, projectId, r.id, "open")} style={{ display: "inline", marginLeft: 8 }}><SubmitButton variant="secondary">{T.openAgain}</SubmitButton></form>}</li>))}</ul>
         </details>
       )}
     </main>
