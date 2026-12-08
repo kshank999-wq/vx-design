@@ -1,4 +1,5 @@
 /** Readable views of engineering outputs. Raw files stay downloadable on every artifact page. */
+import type { Locale } from "@/lib/locale";
 import { ReportSummary, TechHeading, bomSummary, drcSummary, ercSummary, evidenceSummary, fabSummary, fitSummary, modelsSummary } from "@/components/ReportSummary";
 
 interface ErcReport {
@@ -8,14 +9,14 @@ interface ErcReport {
              items?: { description: string; pos?: { x: number; y: number } }[] }[] }[];
 }
 
-export function ErcView({ report }: { report: ErcReport }) {
+export function ErcView({ report, locale = "en" }: { report: ErcReport; locale?: Locale }) {
   const violations = (report.sheets ?? []).flatMap((s) => s.violations.map((v) => ({ ...v, sheet: s.path })));
   const errors = violations.filter((v) => v.severity === "error").length;
   return (
     <section>
-      <h2>Circuit wiring check</h2>
-      <ReportSummary s={ercSummary(errors, violations.length - errors)} />
-      <TechHeading />
+      <h2>{locale === "fr" ? "Vérification du câblage" : "Circuit wiring check"}</h2>
+      <ReportSummary locale={locale} s={ercSummary(errors, violations.length - errors, locale)} />
+      <TechHeading locale={locale} />
       <p className={errors ? "banner banner-error" : "banner banner-notice"} data-testid="erc-summary">
         KiCad {report.kicad_version ?? ""} ERC: {errors} error(s), {violations.length - errors} warning(s).
         {violations.length === 0 && " No violations."}
@@ -58,7 +59,7 @@ function DrcTable({ rows }: { rows: DrcEntry[] }) {
   );
 }
 
-export function DrcView({ report }: { report: DrcReport }) {
+export function DrcView({ report, locale = "en" }: { report: DrcReport; locale?: Locale }) {
   const all = [...(report.violations ?? []), ...(report.unconnected_items ?? []), ...(report.schematic_parity ?? [])];
   const live = all.filter((v) => !v.excluded);
   const errors = live.filter((v) => v.severity === "error").length;
@@ -67,9 +68,9 @@ export function DrcView({ report }: { report: DrcReport }) {
   const waived = all.length - live.length;
   return (
     <section>
-      <h2>Board layout rules check</h2>
-      <ReportSummary s={drcSummary(errors, Math.max(0, live.length - errors - unrouted - parity), unrouted, parity)} />
-      <TechHeading />
+      <h2>{locale === "fr" ? "Vérification des règles du circuit imprimé" : "Board layout rules check"}</h2>
+      <ReportSummary locale={locale} s={drcSummary(errors, Math.max(0, live.length - errors - unrouted - parity), unrouted, parity, locale)} />
+      <TechHeading locale={locale} />
       <p className={errors ? "banner banner-error" : "banner banner-notice"} data-testid="drc-summary">
         KiCad {report.kicad_version ?? ""} DRC with schematic parity: {errors} error(s), {live.length - errors} warning(s),{" "}
         {unrouted} unrouted connection(s), {parity} schematic difference(s), {waived} waived.
@@ -84,14 +85,14 @@ export function DrcView({ report }: { report: DrcReport }) {
 
 interface ModelEntry { ref: string; footprint: string; model: string | null; status: string; source?: string; sha256?: string; error?: string }
 
-export function ModelReportView({ models }: { models: ModelEntry[] }) {
+export function ModelReportView({ models, locale = "en" }: { models: ModelEntry[]; locale?: Locale }) {
   const parts = models.filter((m) => !(m.status === "none" && /^MountingHole:/.test(m.footprint)));
   const found = parts.filter((m) => m.status === "found").length;
   return (
     <section>
-      <h2>Parts&apos; 3D shapes</h2>
-      <ReportSummary s={modelsSummary(found, parts.length)} />
-      <TechHeading />
+      <h2>{locale === "fr" ? "Formes 3D des composants" : "Parts&apos; 3D shapes"}</h2>
+      <ReportSummary locale={locale} s={modelsSummary(found, parts.length, locale)} />
+      <TechHeading locale={locale} />
       <p className="small muted">
         Each footprint&apos;s 3D model comes from KiCad&apos;s official 3D library (kicad-packages3D) at the KiCad version&apos;s tag. These are
         generic package shapes for fit and visual checks, not manufacturer CAD: confirm heights and connector bodies against the datasheet.
@@ -174,15 +175,15 @@ function CheckLine({ ok, warn, label, children }: { ok: boolean; warn?: boolean;
   );
 }
 
-export function FabCheckView({ check }: { check: FabCheck }) {
+export function FabCheckView({ check, locale = "en" }: { check: FabCheck; locale?: Locale }) {
   const g = check.gerbers;
   const a = check.assembly;
   const drcOk = !check.drc.errors && !check.drc.unconnected && !check.drc.parity;
   return (
     <section>
-      <h2>Factory files</h2>
-      <ReportSummary s={fabSummary(drcOk, g.ok && (check.exports?.ok ?? true), a.ok, a.lcsc_missing.length, check.board.width_mm, check.board.height_mm, check.board.copper_layers)} />
-      <TechHeading />
+      <h2>{locale === "fr" ? "Fichiers d'usine" : "Factory files"}</h2>
+      <ReportSummary s={fabSummary(drcOk, g.ok && (check.exports?.ok ?? true), a.ok, a.lcsc_missing.length, check.board.width_mm, check.board.height_mm, check.board.copper_layers, locale)} locale={locale} />
+      <TechHeading locale={locale} />
       <p className="small muted">
         The Gerbers and drill files were re-read with gerbonara, independently of KiCad, and compared with the board. The
         pick-and-place file was compared with the board&apos;s footprint positions, and the BOM with its components.
@@ -256,16 +257,16 @@ interface SourcedBom {
 const money = (n: number | null | undefined, c: string) => n == null ? "—" : `${c === "USD" ? "$" : `${c} `}${n < 1 ? n.toFixed(4) : n.toFixed(2)}`;
 const IDENTITY = { exact: "exact match", packaging_variant: "packaging variant", rule_selected: "chosen by rules: review" } as Record<string, string>;
 
-export function SourcedBomView({ bom }: { bom: SourcedBom }) {
+export function SourcedBomView({ bom, locale = "en" }: { bom: SourcedBom; locale?: Locale }) {
   const c = bom.counts;
   return (
     <section>
-      <h2>Parts list with prices</h2>
+      <h2>{locale === "fr" ? "Liste des composants avec les prix" : "Parts list with prices"}</h2>
       {(() => { const t = bom.totals.find((x) => x.perBoard != null && !x.missingLines.length) ?? bom.totals[0];
         const big = [...bom.totals].reverse().find((x) => x.perBoard != null && !x.missingLines.length && x.boards > (t?.boards ?? 0));
         return <ReportSummary s={bomSummary(c, t?.perBoard != null ? money(t.perBoard, bom.currency) : null, t?.boards ?? null, bom.dataStatus === "live",
-          big ? { boards: big.boards, perBoard: money(big.perBoard, bom.currency) } : null)} />; })()}
-      <TechHeading />
+          big ? { boards: big.boards, perBoard: money(big.perBoard, bom.currency) } : null, locale)} locale={locale} />; })()}
+      <TechHeading locale={locale} />
       {bom.dataStatus === "live" ? (
         <p className="banner banner-notice" data-testid="bom-status">
           Live distributor data observed {new Date(bom.generatedAt).toLocaleString()}. Prices and stock change: re-run sourcing before ordering.
@@ -343,13 +344,13 @@ interface FitReport {
   spec: { wall_mm: number; edge_gap_mm: number; top_clearance_mm: number; standoff_height_mm: number; fastening: string; rationale?: string };
 }
 
-export function FitReportView({ report }: { report: FitReport }) {
+export function FitReportView({ report, locale = "en" }: { report: FitReport; locale?: Locale }) {
   const d = report.dimensions_mm;
   return (
     <section>
-      <h2>Casing fit</h2>
-      <ReportSummary s={fitSummary(report.ok, report.collisions.length, report.problems.length, report.warnings.length, report.board.parts_checked.length, report.board.parts, `${d.x} × ${d.y} × ${d.z} mm`)} />
-      <TechHeading />
+      <h2>{locale === "fr" ? "Ajustement dans le boîtier" : "Casing fit"}</h2>
+      <ReportSummary s={fitSummary(report.ok, report.collisions.length, report.problems.length, report.warnings.length, report.board.parts_checked.length, report.board.parts, `${d.x} × ${d.y} × ${d.z} mm`, locale)} locale={locale} />
+      <TechHeading locale={locale} />
       <p className={report.ok ? (report.warnings.length ? "banner banner-warn" : "banner banner-notice") : "banner banner-error"} data-testid="fit-status">
         {report.ok ? "Fits" : "Does not fit"}: {report.collisions.length} collision(s); {report.board.parts_checked.length} of {report.board.parts} parts
         checked against their 3D models{report.missing_models.length ? ` (no model: ${report.missing_models.join(", ")})` : ""}; {report.problems.length} problem(s),
@@ -400,12 +401,12 @@ interface Evidence {
 const EVIDENCE_LABEL = { verified: "verified", partial: "partly verified", unverified: "unverified", generic: "generic part" } as const;
 const EVIDENCE_PILL = { verified: "pill-check-pass", partial: "pill-check-warning", unverified: "pill-check-fail", generic: "" } as const;
 
-export function EvidenceView({ evidence }: { evidence: Evidence }) {
+export function EvidenceView({ evidence, locale = "en" }: { evidence: Evidence; locale?: Locale }) {
   return (
     <section>
-      <h2>Parts checked against their datasheets</h2>
-      <ReportSummary s={evidenceSummary(evidence.counts)} />
-      <TechHeading />
+      <h2>{locale === "fr" ? "Composants vérifiés avec leurs fiches techniques" : "Parts checked against their datasheets"}</h2>
+      <ReportSummary locale={locale} s={evidenceSummary(evidence.counts, locale)} />
+      <TechHeading locale={locale} />
       <p className="small muted">
         {evidence.method}. “Verified” means the datasheet was downloaded and the part number and every claimed rating appear
         in its text. That is a text match, not an engineering review: check the context in the excerpts.

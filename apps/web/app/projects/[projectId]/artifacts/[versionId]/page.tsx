@@ -7,6 +7,10 @@ import { requireUser } from "@/lib/auth";
 import { words } from "@/lib/words";
 import { getLocale } from "@/lib/i18n";
 import { plainCheck } from "@/lib/plain-checks";
+import { reportWords } from "@/lib/report-words";
+import { localeTag } from "@/lib/plan-card-words";
+
+const mono = (parts: string[]) => parts.map((x, i) => (i % 2 ? <span key={i} className="mono">{x}</span> : x));
 
 const MAX_INLINE = 2 * 1024 * 1024;
 
@@ -14,7 +18,10 @@ export default async function ArtifactVersionPage({ params, searchParams }: {
   params: Promise<{ projectId: string; versionId: string }>;
   searchParams: Promise<{ embed?: string }>;
 }) {
-  const { fileName, check: checkName, result: resultName } = words(await getLocale());
+  const locale = await getLocale();
+  const { fileName, check: checkName, result: resultName } = words(locale);
+  const T = reportWords(locale);
+  const tag = localeTag(locale);
   const { projectId, versionId } = await params;
   const embed = (await searchParams).embed === "1";
   const { supabase } = await requireUser();
@@ -43,7 +50,7 @@ export default async function ArtifactVersionPage({ params, searchParams }: {
   const artifact = v.artifacts as unknown as { name: string; kind: string };
   const task = v.tasks as unknown as { key: string; title: string } | null;
   const type = v.content_type ?? "";
-  const label = v.status === "committed" ? "Accepted" : v.status === "superseded" ? "Replaced by a newer version" : v.validated_at ? "Checked, waiting for your OK" : "Work in progress, not checked yet";
+  const label = v.status === "committed" ? T.accepted : v.status === "superseded" ? T.replaced : v.validated_at ? T.checkedWaiting : T.inProgress;
 
   let text: string | null = null;
   if ((type.startsWith("text/") || type.startsWith("application/json")) && (v.size_bytes ?? 0) <= MAX_INLINE) {
@@ -80,104 +87,95 @@ export default async function ArtifactVersionPage({ params, searchParams }: {
 
   return (
     <main className={embed ? "embed" : undefined}>
-      <p className="crumbs"><Link href="/projects">Projects</Link> / <Link href={`/projects/${projectId}`}>{(v.projects as unknown as { name: string }).name}</Link> /</p>
+      <p className="crumbs"><Link href="/projects">{T.projects}</Link> / <Link href={`/projects/${projectId}`}>{(v.projects as unknown as { name: string }).name}</Link> /</p>
       <div className="row spread">
-        <h1>{fileName(artifact.name)} <span className="muted small" title={artifact.name}>version {v.version}</span></h1>
+        <h1>{fileName(artifact.name)} <span className="muted small" title={artifact.name}>{T.version(v.version)}</span></h1>
         <span className={`pill big pill-${v.status === "committed" ? "complete" : "awaiting_approval"}`}>{label}</span>
       </div>
       {(() => { const ps = (v.tasks as unknown as { plain_summary: string | null } | null)?.plain_summary;
-        return ps ? <div className="plain-summary" data-testid="plain-summary"><p><strong>In plain words: </strong>{ps}</p><a className="plain-more-link" href="#technical-detail">See the full technical explanation ↓</a></div> : null; })()}
+        return ps ? <div className="plain-summary" data-testid="plain-summary"><p><strong>{T.plainWords}</strong>{ps}</p><a className="plain-more-link" href="#technical-detail">{T.seeTechnical}</a></div> : null; })()}
       {v.summary && <p>{v.summary}</p>}
-      {signed?.signedUrl && <p><a className="btn btn-secondary" href={signed.signedUrl} download data-testid="download">Download this file</a></p>}
+      {signed?.signedUrl && <p><a className="btn btn-secondary" href={signed.signedUrl} download data-testid="download">{T.download}</a></p>}
       {(v.tool_config as { offline?: boolean })?.offline && (
-        <p className="banner banner-warn">Made by the practice stand-in, not the real design agent: the design is a fixed example, though the checks on it are real.</p>
+        <p className="banner banner-warn">{T.offline}</p>
       )}
       {isProject && (
         <div className="card">
-          <h3>Open in KiCad</h3>
+          <h3>{T.openKicad}</h3>
           {hasBoard ? (
-            <p className="small">Download and unzip, then open the <span className="mono">.kicad_pro</span> file in KiCad 10. The project holds the
-              schematic and the routed board, linked to each other (Tools → Update PCB from Schematic reports no changes). Footprints and
-              3D models come from KiCad&apos;s standard libraries. Placement was proposed by the model and routing done by Freerouting:
-              review both before ordering.</p>
+            <p className="small">{mono(T.kicadBoard)}</p>
           ) : (
-            <p className="small">Download and unzip, then open the <span className="mono">.kicad_pro</span> file in KiCad 10. Symbols are embedded in the
-              schematic; footprints come from KiCad&apos;s standard libraries. The drawing is laid out automatically, so tidy it before sharing.</p>
+            <p className="small">{mono(T.kicadSchematic)}</p>
           )}
-          {svgUrl && <img className="schematic" src={svgUrl} alt="Schematic drawing" />}
+          {svgUrl && <img className="schematic" src={svgUrl} alt={T.schematicAlt} />}
           {glbUrl && <BoardViewer src={glbUrl} poster={renderUrl ?? undefined} />}
         </div>
       )}
       {isFab && (
         <div className="card" data-testid="order-card">
-          <h3>Order this board</h3>
+          <h3>{T.orderBoard}</h3>
           <ol className="small">
-            <li>Read the factory notes below, the checks above and the assembly drawing.</li>
-            <li>Upload <span className="mono">gerbers.zip</span>{gerbersUrl && <> (<a href={gerbersUrl} download>download</a>)</>} on the board
-              house&apos;s quote page and enter the settings from the fab notes. It also sits inside the package zip.</li>
-            <li>For assembly, also upload <span className="mono">bom.csv</span> and <span className="mono">cpl.csv</span>, then check the
-              house&apos;s placement preview. Parts without an LCSC number cannot be assembled by JLCPCB yet.</li>
-            <li>Ordering is done by you on the board house&apos;s site; VX Design never places orders.</li>
+            <li>{T.order1}</li>
+            <li>{T.order2a}<span className="mono">gerbers.zip</span>{gerbersUrl && <> (<a href={gerbersUrl} download>{T.downloadWord}</a>)</>}{T.order2b}</li>
+            <li>{mono(T.order3)}</li>
+            <li>{T.order4}</li>
           </ol>
           {fabNotes && <pre className="doc" data-testid="fab-notes">{fabNotes}</pre>}
-          {panelUrl && <><h3>Optional 2x2 panel</h3><img className="render" src={panelUrl} alt="Panel render" /></>}
+          {panelUrl && <><h3>{T.panel}</h3><img className="render" src={panelUrl} alt={T.panelAlt} /></>}
         </div>
       )}
-      {type === "image/png" && signed?.signedUrl && <img className="render" src={signed.signedUrl} alt={`${artifact.name} render`} />}
+      {type === "image/png" && signed?.signedUrl && <img className="render" src={signed.signedUrl} alt={T.render(artifact.name)} />}
       {type === "model/gltf-binary" && signed?.signedUrl && (
-        <div className="card"><p className="small muted">Drag to orbit, scroll to zoom.{" "}
-          {suffix === "enclosure-3d" ? "Exploded view: the board with its 3D models in the base on its standoffs, and the lid set beside it."
-            : "Exported by KiCad with tracks, pads, pours, silkscreen and the library 3D models."}</p>
+        <div className="card"><p className="small muted">{T.orbit}{" "}{suffix === "enclosure-3d" ? T.enclosureExploded : T.kicadExport}</p>
           <BoardViewer src={signed.signedUrl} poster={renderUrl ?? undefined} /></div>
       )}
-      {isFit && enclosureGlb && <div className="card"><p className="small muted">Exploded view (drag to orbit).</p><BoardViewer src={enclosureGlb} /></div>}
-      {type === "model/stl" && <p className="small card">STL mesh for slicing (FDM/SLA/SLS). Download it above; print with the flat outer face on the bed.</p>}
+      {isFit && enclosureGlb && <div className="card"><p className="small muted">{T.explodedOrbit}</p><BoardViewer src={enclosureGlb} /></div>}
+      {type === "model/stl" && <p className="small card">{T.stl}</p>}
       {type === "model/step" && ["base-step", "lid-step", "assembly-step"].includes(suffix) ? (
-        <p className="small card">STEP of the {suffix.replace("-step", "")} for CAD review, CNC quoting or modification. Download it above.</p>
+        <p className="small card">{T.stepPart(suffix.replace("-step", ""))}</p>
       ) : type === "model/step" && (
-        <p className="small card">STEP AP214 of the assembled board (board body, copper and the KiCad library 3D models), for enclosure work in
-          FreeCAD, Fusion, SolidWorks or CadQuery. Download it above.</p>
+        <p className="small card">{T.stepBoard}</p>
       )}
       {type === "image/svg+xml" && signed?.signedUrl && (
-        <a href={signed.signedUrl} target="_blank" rel="noreferrer"><img className="schematic" src={signed.signedUrl} alt={`${artifact.name} drawing`} /></a>
+        <a href={signed.signedUrl} target="_blank" rel="noreferrer"><img className="schematic" src={signed.signedUrl} alt={T.drawing(artifact.name)} /></a>
       )}
       {type === "application/pdf" && signed?.signedUrl && <iframe className="pdf" src={signed.signedUrl} title={artifact.name} />}
-      {json && suffix === "erc-report" && <ErcView report={json} />}
-      {json && suffix === "component-evidence" && <EvidenceView evidence={json} />}
+      {json && suffix === "erc-report" && <ErcView report={json} locale={locale} />}
+      {json && suffix === "component-evidence" && <EvidenceView evidence={json} locale={locale} />}
       {json && suffix === "design" && <DesignView design={json} />}
-      {json && suffix === "drc-report" && <DrcView report={json} />}
-      {json && suffix === "model-report" && <ModelReportView models={json} />}
+      {json && suffix === "drc-report" && <DrcView report={json} locale={locale} />}
+      {json && suffix === "model-report" && <ModelReportView models={json} locale={locale} />}
       {json && suffix === "layout" && <LayoutView layout={json} />}
-      {json && suffix === "fab-check" && <FabCheckView check={json} />}
-      {json && suffix === "sourced-bom" && <SourcedBomView bom={json} />}
-      {json && suffix === "fit-report" && <FitReportView report={json} />}
-      {json && suffix === "power-budget" && json.tree && json.report && <PowerView tree={json.tree} report={json.report} />}
+      {json && suffix === "fab-check" && <FabCheckView check={json} locale={locale} />}
+      {json && suffix === "sourced-bom" && <SourcedBomView bom={json} locale={locale} />}
+      {json && suffix === "fit-report" && <FitReportView report={json} locale={locale} />}
+      {json && suffix === "power-budget" && json.tree && json.report && <PowerView tree={json.tree} report={json.report} locale={locale} />}
       {json && !["erc-report", "component-evidence", "design", "drc-report", "model-report", "layout", "fab-check", "sourced-bom", "power-budget", "fit-report"].includes(suffix) &&
         <pre className="doc">{JSON.stringify(json, null, 2)}</pre>}
       {text !== null && type.startsWith("text/csv") && <CsvTable csv={text} />}
       {text !== null && !json && !type.startsWith("text/csv") && <pre className="doc">{text}</pre>}
 
-      <details className="small card" id="technical"><summary>File details</summary>
+      <details className="small card" id="technical"><summary>{T.fileDetails}</summary>
       <dl className="facts small">
-        <dt>Name</dt><dd className="mono">{artifact.name} ({artifact.kind})</dd>
-        {task && <><dt>Made by the step</dt><dd>{task.title} <span className="mono muted">{task.key}</span></dd></>}
-        <dt>Tool</dt><dd className="mono">{v.tool_name} {v.tool_version}</dd>
+        <dt>{T.name}</dt><dd className="mono">{artifact.name} ({artifact.kind})</dd>
+        {task && <><dt>{T.madeBy}</dt><dd>{task.title} <span className="mono muted">{task.key}</span></dd></>}
+        <dt>{T.tool}</dt><dd className="mono">{v.tool_name} {v.tool_version}</dd>
         <dt>SHA-256</dt><dd className="mono">{v.sha256}</dd>
-        <dt>Created</dt><dd>{new Date(v.created_at).toLocaleString()}{v.committed_at && ` · committed ${new Date(v.committed_at).toLocaleString()}`}</dd>
-        <dt>File</dt><dd>{v.size_bytes} bytes, {type}</dd>
+        <dt>{T.created}</dt><dd>{new Date(v.created_at).toLocaleString(tag)}{v.committed_at && T.committed(new Date(v.committed_at).toLocaleString(tag))}</dd>
+        <dt>{T.file}</dt><dd>{T.bytes(v.size_bytes, type)}</dd>
       </dl>
       </details>
       {checks.length > 0 && (
-        <details className="small card" data-testid="checks-box"><summary>VX Design&apos;s checks on this step: {(() => { const p = checks.filter((c) => c.result === "pass").length, w = checks.filter((c) => c.result === "warning").length, f = checks.length - p - w;
-          return [p && `${p} passed`, w && `${w} passed with notes`, f && `${f} need attention`].filter(Boolean).join(", "); })()}</summary>
-          <ul className="plain-checks">{checks.map((c) => { const p = plainCheck(c); return <li key={c.id} className={`pc-${p.level}`}>{p.level === "pass" ? "✓" : p.level === "note" ? "•" : "✕"} {p.text}</li>; })}</ul>
+        <details className="small card" data-testid="checks-box"><summary>{T.checksOn}{(() => { const p = checks.filter((c) => c.result === "pass").length, w = checks.filter((c) => c.result === "warning").length, f = checks.length - p - w;
+          return [p && T.passed(p), w && T.withNotes(w), f && T.attention(f)].filter(Boolean).join(", "); })()}</summary>
+          <ul className="plain-checks">{checks.map((c) => { const p = plainCheck(c, locale); return <li key={c.id} className={`pc-${p.level}`}>{p.level === "pass" ? "✓" : p.level === "note" ? "•" : "✕"} {p.text}</li>; })}</ul>
           <ul className="small" data-testid="checks">{checks.map((c) => <li key={c.id}><span className={`pill pill-check-${c.result}`}>{resultName(c.result)}</span> {checkName(c.kind)}: {c.summary} <span className="muted">({c.evidence_category.replace(/_/g, " ")})</span></li>)}</ul>
         </details>
       )}
 
       {others.length > 0 && (
         <section>
-          <h2>Other files from this step</h2>
+          <h2>{T.otherFiles}</h2>
           <ul className="small">{others.map((s) => (
             <li key={s.id}><Link href={`/projects/${projectId}/artifacts/${s.id}${embed ? "?embed=1" : ""}`} >{fileName((s.artifacts as unknown as { name: string }).name)} <span className="mono muted small">{(s.artifacts as unknown as { name: string }).name} v{s.version}</span></Link></li>
           ))}</ul>

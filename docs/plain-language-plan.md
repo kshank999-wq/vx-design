@@ -93,4 +93,5 @@ Screen-by-screen translation (after step 9):
   activity), the list of runs, the runs side menu and the run chat. Messages written by the workers (stop reasons,
   step messages) stay as written.
 - [x] Workspace: progress strip, chat (also the corner chat and the chat box), design viewer tabs and views, agent activity and checklist (`lib/workspace-words.ts`).
-- [ ] Reports, questions, To do, save notices, upload boxes, activity feed.
+- [x] Reports: the plain summary of every report, section titles, check sentences and verdicts, and the result page (`components/ReportSummary.tsx`, `lib/plain-checks.ts`, `lib/report-words.ts`). The technical tables under "The technical detail" stay in English: they are for engineers and quote the tools' own terms.
+- [ ] Questions, To do, save notices, upload boxes, activity feed.

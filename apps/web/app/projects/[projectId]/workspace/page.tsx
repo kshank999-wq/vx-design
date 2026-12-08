@@ -257,22 +257,22 @@ export default async function WorkspacePage({ params, searchParams }: {
                 <div className="ws-approvals" id="approvals" data-testid="ws-approvals">
                   <p className="ws-approvals-head">{W.resultsReady(wait.length)}</p>
                   <p className="small">{W.checkedEach}</p>
-                  {canDecide && wait.some((t) => verdict(checksOf(t.id)).verdict !== "attention") && (
+                  {canDecide && wait.some((t) => verdict(checksOf(t.id), locale).verdict !== "attention") && (
                     <form action={approvePassed.bind(null, projectId)} className="row tight" style={{ margin: "6px 0 10px" }}>
-                      <SubmitButton pendingText={W.approving}>{W.approveAll(wait.filter((t) => verdict(checksOf(t.id)).verdict !== "attention").length)}</SubmitButton>
+                      <SubmitButton pendingText={W.approving}>{W.approveAll(wait.filter((t) => verdict(checksOf(t.id), locale).verdict !== "attention").length)}</SubmitButton>
                     </form>
                   )}
                   {wait.map((t) => {
                     const a = approvalFor.get(t.id);
                     const o = mainOutput(t.key);
                     const checks = checksOf(t.id);
-                    const v = verdict(checks);
+                    const v = verdict(checks, locale);
                     return (
                       <div key={t.id} className="ws-approval" data-testid="approval-stop">
                         <div><strong>{t.title}</strong></div>
                         <PlainSummary text={t.plain_summary} />
                         <div className={`verdict verdict-${v.verdict}`} data-testid="verdict">{v.verdict === "passed" || v.verdict === "notes" ? "✓ " : v.verdict === "attention" ? "! " : ""}{v.label}</div>
-                        {checks.length > 0 && <ul className="plain-checks">{checks.map((c, i) => { const p = plainCheck(c); return <li key={i} className={`pc-${p.level}`}>{p.level === "pass" ? "✓" : p.level === "note" ? "•" : "✕"} {p.text}</li>; })}</ul>}
+                        {checks.length > 0 && <ul className="plain-checks">{checks.map((c, i) => { const p = plainCheck(c, locale); return <li key={i} className={`pc-${p.level}`}>{p.level === "pass" ? "✓" : p.level === "note" ? "•" : "✕"} {p.text}</li>; })}</ul>}
                         <details className="small"><summary>{W.technical}</summary>
                           {a && <p>{a.reason}</p>}
                           <ul>{checks.map((c, i) => <li key={i}>{c.result}: {c.summary}</li>)}</ul>

@@ -84,6 +84,17 @@ try {
   await shot(page, "power-budget");
   console.log("✓ power page: tree, findings, battery runtime, basis of every number");
 
+  // The same report in French: the plain summary, the section title, the checks and the page around them.
+  const reportUrl = page.url();
+  await page.context().addCookies([{ name: "vx-lang", value: "fr", url: BASE }]);
+  await page.goto(reportUrl);
+  assert.match(await page.getByTestId("report-summary").innerText(), /Tout va bien[\s\S]*La conception de l'alimentation fonctionne sur papier[\s\S]*Que faire :/);
+  const frText = await page.locator("main").textContent();
+  for (const re of [/Alimentation et batterie/, /Le détail technique/, /Télécharger ce fichier/, /Détails du fichier/, /Les vérifications de VX Design sur cette étape : \d+ réussie/])
+    assert.match(frText, re);
+  await page.context().addCookies([{ name: "vx-lang", value: "en", url: BASE }]);
+  console.log("✓ the report reads in French too");
+
   await page.goto(`${BASE}/projects/${project.id}/runs/${runId}`);
   await page.locator(".approval[data-task=power-budget]").getByRole("button", { name: "Approve", exact: true }).click();
   await page.getByText("Approved: outputs committed").waitFor();
