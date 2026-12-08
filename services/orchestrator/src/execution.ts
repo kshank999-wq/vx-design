@@ -123,6 +123,7 @@ export class ExecutionHandle {
       this.failedBeats = 0;
       if (d === "lost") this.directive = "lost";
       else if (d === "yield") this.requestYield("run paused, stopped or canceled");
+      else if (d === "redo") this.requestYield("an earlier step was sent back, so this starts again with its new result");
     } catch (e) {
       // Transient network errors: keep trying until the lease would have expired anyway.
       this.failedBeats += 1;

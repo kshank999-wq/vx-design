@@ -44,7 +44,7 @@ export const rfqExecutor: Executor = {
     const { task, db } = ctx;
     const release = await ctx.step("release", async () => {
       const up = await db.allUpstream(task.id);
-      const outs = (await db.committedOutputs(up.map((u) => u.id))).filter((o) => FOR_RFQ.test(o.name)
+      const outs = (await db.committedOutputs(up.map((u) => u.id), true)).filter((o) => FOR_RFQ.test(o.name)
         && (!o.name.endsWith("/brief") || ["documentation", "manufacturing"].includes(up.find((u) => u.id === o.taskId)?.discipline ?? ""))
         && (!o.name.endsWith("/review") || up.find((u) => u.id === o.taskId)?.discipline === "verification"));
       const fab = outs.filter((o) => o.name.endsWith("/fab-package"));
@@ -57,7 +57,7 @@ export const rfqExecutor: Executor = {
       return { ...r, revision: rev, files: outs.map((o) => o.name) };
     });
     if (!release) {
-      return { status: "blocked", reason: "The RFQ package needs committed fab packages upstream (the fab outputs task, approved). Approve it, then continue the run." };
+      return { status: "blocked", reason: "The RFQ package needs approved fab packages upstream (the fab outputs task, approved). Approve it, then continue the run." };
     }
     await ctx.log(`draft release ${release.revision} (#${release.releaseNo}) with ${release.files.length} file(s)`, { files: release.files });
     const brief = await briefExecutor.run(ctx);

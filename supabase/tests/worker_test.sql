@@ -137,7 +137,9 @@ select pg_temp.check((select status = 'scratch' and validated_at is not null fro
   'validated, not yet committed');
 select pg_temp.check((select count(*) = 1 from public.approvals where task_id = pg_temp.task('arch') and status = 'pending'), 'approval requested');
 select pg_temp.check((select locked_by_execution_id is null from public.artifacts where id = pg_temp.id('art')), 'lock released on success');
-select pg_temp.check((select (public.claim_next_task('w2', pg_temp.id('run1'))).id is null), 'pwr waits for arch approval');
+-- Build ahead: pwr may start on arch's checked result while arch waits for its OK (claimed after the approval here).
+select pg_temp.check(public.task_claimable((select t from public.tasks t where id = pg_temp.task('pwr')),
+                                           (select r from public.runs r where id = pg_temp.id('run1'))), 'pwr can build ahead');
 -- Fenced: the finished execution cannot complete again.
 select pg_temp.expect_error($$select public.complete_execution(pg_temp.id('e2'), 'w2', '[]')$$, '%no longer held%');
 

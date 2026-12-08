@@ -5,7 +5,7 @@ const s = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
 const en = {
   label: "Project",
-  tabs: { overview: "Overview", inputs: "Inputs", plan: "Plan", questions: "Questions", todo: "To do", runs: "Runs", workspace: "Workspace", usage: "AI usage" },
+  tabs: { overview: "Overview", inputs: "Inputs", plan: "Plan", questions: "Questions", todo: "To do", status: "Hold-ups", runs: "Runs", workspace: "Workspace", usage: "AI usage" },
   groups: { define: "Define", design: "Design", make: "Make", prove: "Prove" },
   items: { setup: "Guided setup", risks: "Intake and risks", wizard: "Requirement wizard", concepts: "Concepts", trades: "Trade studies", buy: "Build vs buy",
     stages: "Stages", mechanical: "Mechanical checks", models: "3D model library", flux: "Import existing designs", optimize: "Optimize",
@@ -43,7 +43,7 @@ export type NavWords = typeof en;
 
 const fr: NavWords = {
   label: "Projet",
-  tabs: { overview: "Vue d'ensemble", inputs: "Données", plan: "Plan", questions: "Questions", todo: "À faire", runs: "Exécutions", workspace: "Espace de travail", usage: "Usage de l'IA" },
+  tabs: { overview: "Vue d'ensemble", inputs: "Données", plan: "Plan", questions: "Questions", todo: "À faire", status: "Blocages", runs: "Exécutions", workspace: "Espace de travail", usage: "Usage de l'IA" },
   groups: { define: "Définir", design: "Concevoir", make: "Fabriquer", prove: "Valider" },
   items: { setup: "Configuration guidée", risks: "Questionnaire et risques", wizard: "Assistant d'exigences", concepts: "Concepts", trades: "Études comparatives",
     buy: "Fabriquer ou acheter", stages: "Phases", mechanical: "Vérifications mécaniques", models: "Bibliothèque de modèles 3D", flux: "Importer des conceptions existantes",

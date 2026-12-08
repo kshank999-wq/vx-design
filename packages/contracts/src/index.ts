@@ -119,7 +119,7 @@ export const ExecutionStatus = z.enum(["queued", "running", "succeeded", "failed
 export type ExecutionStatus = z.infer<typeof ExecutionStatus>;
 
 /** What a worker is told when it renews its lease (public.heartbeat_execution). */
-export const HeartbeatDirective = z.enum(["continue", "yield", "lost"]);
+export const HeartbeatDirective = z.enum(["continue", "yield", "redo", "lost"]);
 export type HeartbeatDirective = z.infer<typeof HeartbeatDirective>;
 
 /** Unattended run authorization (§7). */

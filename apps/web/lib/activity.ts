@@ -27,6 +27,7 @@ const RULES: Rule[] = [
   [/^finished: task is complete/, (_, fr) => ({ text: fr ? "Terminé" : "Finished", tone: "good" })],
   [/^finished: task is awaiting_approval/, (_, fr) => ({ text: fr ? "Terminé : attend votre accord" : "Finished: waiting for your OK", tone: "good" })],
   [/^finished: task is (\w+)/, (m, fr, locale) => ({ text: `${fr ? "Terminé : " : "Finished: "}${words(locale).stepState(m[1]!).toLowerCase()}`, tone: "info" })],
+  [/^yielded at checkpoint: an earlier step was sent back/, (_, fr) => ({ text: fr ? "Une étape précédente a été renvoyée : ce travail recommence avec son nouveau résultat" : "An earlier step was sent back, so this starts again with its new result", tone: "info" })],
   [/^yielded at checkpoint/, (_, fr) => ({ text: fr ? "Arrêté ici pour l'instant : l'exécution a été mise en pause ou arrêtée" : "Stopped here for now: the run was paused or stopped", tone: "info" })],
 
   [/^layout round (\d+): (\d+) problem\(s\) at routing/, (m, fr) => ({ text: fr ? `Circuit imprimé, essai ${m[1]} : ${fplural(n(m[2]), "connexion")} encore à corriger` : `Board design, try ${m[1]}: ${plural(n(m[2]), "connection")} still to fix`, tone: "progress" })],

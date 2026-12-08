@@ -58,7 +58,7 @@ export function ProjectNav({ base, name, groups, locale = "en" }: { base: string
   const [canNotify, setCanNotify] = useState(false);
   useEffect(() => { try { setCanNotify("Notification" in window && Notification.permission === "default"); } catch { /* none */ } }, []);
   // In the order people work: what we are making, the plan, the decisions it needs, the work, the results, the cost.
-  const top = ([["overview", ""], ["inputs", "/inputs"], ["plan", "/plan"], ["questions", "/questions"], ["todo", "/todo"], ["runs", "/runs"], ["workspace", "/workspace"], ["usage", "/usage"]] as const)
+  const top = ([["overview", ""], ["inputs", "/inputs"], ["plan", "/plan"], ["questions", "/questions"], ["todo", "/todo"], ["status", "/status"], ["runs", "/runs"], ["workspace", "/workspace"], ["usage", "/usage"]] as const)
     .map(([key, path]) => ({ key, href: `${base}${path}`, label: T.tabs[key] }));
   return (
     <nav className="project-nav" aria-label={T.label} ref={ref} data-testid="project-nav">

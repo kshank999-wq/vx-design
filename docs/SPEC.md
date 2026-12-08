@@ -217,6 +217,18 @@ v1.0's agents are implemented as **executors**. Each handles one or more task di
    Each task has requirement links, acceptance tests, risk and an approval policy. *(Built)*
 4. **Plan approval.** Review, edit and approve. The approved baseline is frozen and versioned. *(Built)*
 5. **Execution.** A worker claims one ready task, loads approved upstream artifacts, calls allowed tools, writes scratch versions and validates them. *(Built)*
+   - **Build ahead** (owner decision, 8 Dec 2026). A task may start once each upstream task is complete **or** has a
+     result that passed every check and only waits for an OK. Steps that send work outside (RFQs) still wait for
+     approved results. A result built ahead always stops for an OK and can only be approved after the results it was
+     built on; if it stopped only because it was built ahead, it is approved together with them. Sending a result back
+     redoes only what was built on it: waiting results are withdrawn, running ones stop at their next checkpoint
+     (heartbeat `redo`) and start again, failed or blocked ones are queued again. A decision continues a run that had
+     stopped only to wait for the owner. Migration `20270115000000_build_ahead.sql`, test `build_ahead_test.sql`.
+   - **What's holding up the design** (`/projects/<id>/status`, menu "Hold-ups"). Per area: done, being worked on,
+     waiting for an OK, can continue now, waiting on other parts (with the hold-up at the root). Every hold-up —
+     decisions (OKs, stage sign-offs, open questions, which never stop the work), parts and files, steps that need a
+     fix or a redesign, tools, limits, runs, steps on hold — with the steps it holds up and what clears it. Printable,
+     English and French, no money shown.
 6. **Commit.** Outputs are promoted atomically when checks pass and sign-off is not required. Otherwise the task fails or blocks with a bounded retry history. *(Built)*
 7. **Change control.** A new decision triggers impact analysis: only affected tasks are invalidated, and unaffected evidence is kept. *(Planned)*
 8. **Reporting.** In-app completion report: outputs, checks, recoveries, approvals, spend, next steps. *(Built)*
@@ -776,6 +788,9 @@ Weeks 7–9 are already largely delivered.
     - schedule `check:integrity` and a storage-bucket backup.
 
 ## 21. Owner decisions
+
+Decided 8 Dec 2026: **the design keeps going past roadblocks** ("build ahead, keep my OK"): later steps start on checked
+results while the owner's OK is pending; nothing is final without it (§7).
 
 Decided 17 Nov 2026:
 1. **Next milestone after G4.5: parts sourcing (M-SRC).** The knowledge base (M-KB) runs alongside where it does not

@@ -25,7 +25,7 @@ export async function decideTask(projectId: string, runId: string, taskId: strin
   const { error } = await supabase.rpc("decide_task", { p_task_id: taskId, p_approve: approve, p_note: note });
   if (error) fail(path, error);
   revalidatePath(path);
-  redirect(`${path}?notice=${encodeURIComponent(approve ? "Approved: outputs committed and downstream tasks unblocked." : "Returned for rework with your note.")}`);
+  redirect(`${path}?notice=${encodeURIComponent(approve ? "Approved: outputs committed and downstream tasks unblocked." : "Returned for rework with your note. Anything built on it is redone with the new result.")}`);
 }
 
 /** Start a new run of the same plan with the same limits (e.g. after approving gated tasks). */

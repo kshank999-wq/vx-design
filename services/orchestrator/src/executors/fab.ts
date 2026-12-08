@@ -66,7 +66,7 @@ export function fabExecutor(tools: EngineeringTools): Executor {
                                           : { status: "not_live" as const, map: {}, boards: null, from: m.taskKey };
         });
         if (!sources.length) {
-          return { status: "blocked", reason: "The fab package needs a committed routed board from an upstream PCB layout task " +
+          return { status: "blocked", reason: "The fab package needs a checked routed board from an upstream PCB layout task " +
                                               "('<layout task>/kicad-project'). Run and approve the layout first." };
         }
         const multi = sources.length > 1;

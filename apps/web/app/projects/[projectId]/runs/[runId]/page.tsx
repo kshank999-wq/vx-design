@@ -4,6 +4,7 @@ import { words } from "@/lib/words";
 import { getLocale } from "@/lib/i18n";
 import { runWords, type RunWords } from "@/lib/run-words";
 import { localeTag } from "@/lib/plan-card-words";
+import { statusWords } from "@/lib/status-words";
 import { proposalStates } from "@/lib/plan-proposals";
 import { ReadMore } from "@/components/ReadMore";
 import { SectionTabs } from "@/components/SectionTabs";
@@ -364,6 +365,7 @@ export default async function RunPage({ params, searchParams }: {
           <div className="run-help">
           <section className="card todo" id="what-to-do" data-testid="what-to-do">
             <h2>{R.whatToDo} <HelpTip topic="what-you-need-to-do" /></h2>
+            <p className="small"><Link href={`/projects/${projectId}/status`} data-testid="holdups-link">{statusWords(locale).title} →</Link></p>
             {!failed.length && !critical.length && !waiting.length && !(openQuestions ?? 0) && !heldBlocked.length && <p>{active || workingElsewhere ? R.nothingGoing : R.nothingReady}</p>}
             {workingElsewhere && <p className="small muted">{R.actOn(label(workingElsewhere))}</p>}
             <div className="issues">

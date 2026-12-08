@@ -97,7 +97,7 @@ export function pcbExecutor(tools: EngineeringTools): Executor {
           return { input, source: { taskKey: source.taskKey, versionId: source.versionId }, models };
         });
         if (!context) {
-          return { status: "blocked", reason: "PCB layout needs the committed circuit design of an upstream schematic task " +
+          return { status: "blocked", reason: "PCB layout needs the checked circuit design of an upstream schematic task " +
                                               "(artifact '<schematic task>/design'). Run and approve the schematic first." };
         }
         const { input: cached, source, models: libraryModels } = context;

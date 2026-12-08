@@ -880,6 +880,19 @@ main.plan-overview { max-width: 1400px; display: grid; grid-template-columns: mi
   .todo-head h1 { font-size: 22px; }
   a { color: #000; text-decoration: none; }
 }
+/* Design status ("What's holding up the design"). */
+.status-summary { font-size: 17px; font-weight: 600; margin: 4px 0 18px; }
+.status-kind h3 { margin: 18px 0 8px; }
+.status-hold { border-left-color: #f79009; }
+.status-hold.status-redesign { border-left-color: #d92d20; }
+.status-hold.status-plan, .status-hold.status-onhold { border-left-color: #64748b; }
+.status-hold p { margin: 4px 0; }
+.status-detail { overflow-wrap: anywhere; }
+.status-table-wrap { overflow-x: auto; }
+.status-table th[scope=row] { white-space: nowrap; vertical-align: top; }
+.status-table td { vertical-align: top; min-width: 120px; }
+.status-cell { margin: 0; padding-left: 1em; display: grid; gap: 3px; }
+@media print { .status-table-wrap { overflow: visible; } .status-hold { break-inside: avoid; } }
 /* Questions: each one clearly its own block. */
 .q-group { background: color-mix(in srgb, var(--surface) 60%, transparent); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
 .q-group h2 { padding-bottom: 8px; border-bottom: 1px solid var(--line); }

@@ -151,8 +151,11 @@ try {
   assert.equal(resumed.attempt, victim.attempt, "same attempt, no retry used");
   assert.equal(execs1.find((e) => e.id === victim.id).status, "interrupted");
   assert.equal(r1.status, "stopped");
-  assert.match(r1.report.headline, /0 of 6 steps done; 1 waiting for your OK/);
-  console.log("✓ worker B resumed from the checkpoint; run 1 stopped awaiting approval");
+  // Build ahead: the power budget and the envelope ran on the architecture's checked result while it waited for an OK.
+  assert.match(r1.report.headline, /0 of 6 steps done; 3 waiting for your OK/);
+  const envApproval = await db(`approvals?task_id=eq.${(await db(`tasks?plan_id=eq.${planId}&key=eq.enclosure-envelope&select=id`))[0].id}&status=eq.pending&select=reason,built_ahead`);
+  assert.ok(/built ahead on "[^"]+", which still waits for your OK/.test(envApproval[0]?.reason ?? ""), JSON.stringify(envApproval));
+  console.log("✓ worker B resumed from the checkpoint; later steps built ahead; run 1 stopped awaiting approval");
 
   // --- Come back: the report and the approval are waiting ---------------------------------
   browser = await chromium.launch();
@@ -178,9 +181,34 @@ try {
   await page.goto(run1Url);
 
   assert.match(await page.locator(".approval[data-task=architecture]").getByTestId("decide-effects").innerText(), /Approve: this result is kept as final[\s\S]*Send back:/);
+  // Approval order: a result built ahead can't be approved before what it was built on.
+  await page.locator(".approval[data-task=power-budget]").getByRole("button", { name: "Approve", exact: true }).click();
+  await page.locator("p.banner-error").getByText(/Give your OK to "[^"]+" first: this result was built on it\./).waitFor();
+  await page.goto(run1Url);
   await page.locator(".approval[data-task=architecture]").getByRole("button", { name: "Approve", exact: true }).click();
   await page.getByText("Approved: outputs committed").waitFor();
-  console.log("✓ architecture approved and committed from the run page");
+  console.log("✓ architecture approved from the run page; approval order enforced");
+
+  // --- What's holding up the design -------------------------------------------------------
+  await page.goto(`${projectUrl}/status`);
+  const holds = page.getByTestId("holdups");
+  await holds.waitFor();
+  assert.match(await page.getByTestId("status-summary").innerText(), /1 of 6 steps done · 2 waiting for your OK · 3 waiting on other parts/);
+  const holdText = await holds.innerText();
+  assert.match(holdText, /Decisions to make[\s\S]*Your OK on “[^”]+”[\s\S]*To clear it: look at the result[\s\S]*Holds up \d+ steps?:/);
+  assert.match(holdText, /Tools[\s\S]*No design computer can do “Circuit drawing” right now[\s\S]*To clear it: start the design computer/);
+  const areas = await page.getByTestId("areas").innerText();
+  assert.match(areas, /Overall design[\s\S]*Architecture/i);
+  assert.match(areas, /waits for: /);
+  assert.doesNotMatch(holdText + areas, /\$\d/, "no money on the report");
+  await shot(page, "design-status");
+  await page.context().addCookies([{ name: "vx-lang", value: "fr", url: BASE }]);
+  await page.goto(`${projectUrl}/status`);
+  await page.getByRole("heading", { name: "Ce qui retient la conception" }).waitFor();
+  assert.match(await page.getByTestId("holdups").innerText(), /Décisions à prendre[\s\S]*Votre accord sur[\s\S]*Pour lever : /);
+  await page.context().addCookies([{ name: "vx-lang", value: "en", url: BASE }]);
+  console.log("✓ the design status report lists hold-ups, what they hold up and what clears them (English and French)");
+  await page.goto(run1Url);
 
   // --- Continue the same run: power budget and envelope run; schematic has no executor yet --------
   const continueRun = async (auto) => {

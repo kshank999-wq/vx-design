@@ -357,7 +357,17 @@ export class WorkerDb {
       .sort((a, b) => a.ref_code.localeCompare(b.ref_code));
   }
 
-  /** Committed outputs of the task's direct upstream tasks, with text content where it is text. */
+  /**
+   * What later steps may read from these steps: committed outputs of finished steps, and the checked (not yet approved)
+   * outputs of steps waiting for the owner's OK, so the design keeps going ("build ahead"). Newest first per step.
+   */
+  async usableOutputs(taskIds: string[]): Promise<{ task_id: string; version_id: string; artifact_id: string; version: number; status: string;
+      storage_path: string; content_type: string | null; tool_config: Record<string, unknown> | null; name: string; kind: string }[]> {
+    if (!taskIds.length) return [];
+    return (await this.rpc("task_usable_outputs", { p_tasks: taskIds })) ?? [];
+  }
+
+  /** Usable outputs of the task's direct upstream tasks (see usableOutputs), with text content where it is text. */
   async upstreamOutputs(taskId: string): Promise<{ taskKey: string; title: string; name: string; content: string | null }[]> {
     const { data: deps, error } = await this.client.from("task_dependencies")
       .select("upstream:tasks!task_dependencies_depends_on_task_id_fkey(id, key, title, position)").eq("task_id", taskId);
@@ -365,15 +375,10 @@ export class WorkerDb {
     const out = [];
     const ups = (deps ?? []).map((d) => d.upstream as unknown as { id: string; key: string; title: string; position: number })
       .sort((a, b) => a.position - b.position);
+    const usable = await this.usableOutputs(ups.map((u) => u.id));
     for (const up of ups) {
-      const { data: links, error: e2 } = await this.client.from("task_artifacts")
-        .select("artifact_versions(storage_path, content_type, status, artifacts(name))")
-        .eq("task_id", up.id).eq("role", "output");
-      if (e2) throw new Error(`upstream outputs: ${e2.message}`);
-      for (const l of links ?? []) {
-        const v = l.artifact_versions as unknown as { storage_path: string; content_type: string | null; status: string; artifacts: { name: string } };
-        if (v.status !== "committed") continue;
-        out.push({ taskKey: up.key, title: up.title, name: v.artifacts.name,
+      for (const v of usable.filter((x) => x.task_id === up.id)) {
+        out.push({ taskKey: up.key, title: up.title, name: v.name,
                    content: v.content_type?.startsWith("text/") ? await this.downloadText(v.storage_path) : null });
       }
     }
@@ -447,14 +452,9 @@ export class WorkerDb {
       for (const up of ups) {
         seen.add(up.id);
         if (disciplines && !disciplines.includes(up.discipline)) continue;
-        const { data: links, error: e2 } = await this.client.from("task_artifacts")
-          .select("artifact_versions(id, storage_path, status, tool_config, artifacts(name))").eq("task_id", up.id).eq("role", "output");
-        if (e2) throw new Error(`upstream outputs: ${e2.message}`);
-        for (const l of links ?? []) {
-          const v = l.artifact_versions as unknown as { id: string; storage_path: string; status: string;
-                                                         tool_config: Record<string, unknown> | null; artifacts: { name: string } };
-          if (v.status === "committed" && v.artifacts.name.endsWith(`/${suffix}`) && !found.some((f) => f.storagePath === v.storage_path)) {
-            found.push({ taskKey: up.key, versionId: v.id, storagePath: v.storage_path, toolConfig: v.tool_config });
+        for (const v of await this.usableOutputs([up.id])) {
+          if (v.name.endsWith(`/${suffix}`) && !found.some((f) => f.storagePath === v.storage_path)) {
+            found.push({ taskKey: up.key, versionId: v.version_id, storagePath: v.storage_path, toolConfig: v.tool_config });
             break;
           }
         }
@@ -478,14 +478,9 @@ export class WorkerDb {
       for (const up of ups) {
         seen.add(up.id);
         if (disciplines && !disciplines.includes(up.discipline)) continue;
-        const { data: links, error: e2 } = await this.client.from("task_artifacts")
-          .select("artifact_versions(id, storage_path, status, tool_config, artifacts(name))").eq("task_id", up.id).eq("role", "output");
-        if (e2) throw new Error(`upstream outputs: ${e2.message}`);
-        for (const l of links ?? []) {
-          const v = l.artifact_versions as unknown as { id: string; storage_path: string; status: string;
-                                                         tool_config: Record<string, unknown> | null; artifacts: { name: string } };
-          if (v.status === "committed" && v.artifacts.name.endsWith(`/${suffix}`)) {
-            return { taskKey: up.key, versionId: v.id, storagePath: v.storage_path, toolConfig: v.tool_config };
+        for (const v of await this.usableOutputs([up.id])) {
+          if (v.name.endsWith(`/${suffix}`)) {
+            return { taskKey: up.key, versionId: v.version_id, storagePath: v.storage_path, toolConfig: v.tool_config };
           }
         }
       }
@@ -519,14 +514,9 @@ export class WorkerDb {
     for (const up of wanted) {
       const b = up.board ?? "";
       if (done.has(b)) continue;
-      const { data: links, error } = await this.client.from("task_artifacts")
-        .select("artifact_versions(id, storage_path, status, tool_config, artifacts(name))").eq("task_id", up.id).eq("role", "output");
-      if (error) throw new Error(`upstream outputs: ${error.message}`);
-      for (const l of links ?? []) {
-        const v = l.artifact_versions as unknown as { id: string; storage_path: string; status: string;
-                                                       tool_config: Record<string, unknown> | null; artifacts: { name: string } };
-        if (v.status === "committed" && v.artifacts.name.endsWith(`/${suffix}`)) {
-          out.push({ board: up.board, taskKey: up.key, versionId: v.id, storagePath: v.storage_path, toolConfig: v.tool_config });
+      for (const v of await this.usableOutputs([up.id])) {
+        if (v.name.endsWith(`/${suffix}`)) {
+          out.push({ board: up.board, taskKey: up.key, versionId: v.version_id, storagePath: v.storage_path, toolConfig: v.tool_config });
           done.add(b);
           break;
         }
@@ -551,18 +541,13 @@ export class WorkerDb {
     return out;
   }
 
-  /** Committed output versions of the given tasks (one per artifact, the newest). */
-  async committedOutputs(taskIds: string[]): Promise<{ taskId: string; versionId: string; artifactId: string; name: string; kind: string }[]> {
-    if (!taskIds.length) return [];
-    const { data, error } = await this.client.from("task_artifacts")
-      .select("task_id, artifact_versions(id, artifact_id, status, version, artifacts(name, kind))").in("task_id", taskIds).eq("role", "output");
-    if (error) throw new Error(`committed outputs: ${error.message}`);
+  /** Usable output versions of the given tasks (one per artifact, the newest; see usableOutputs); `approvedOnly` keeps committed ones. */
+  async committedOutputs(taskIds: string[], approvedOnly = false): Promise<{ taskId: string; versionId: string; artifactId: string; name: string; kind: string }[]> {
     const best = new Map<string, { taskId: string; versionId: string; artifactId: string; name: string; kind: string; version: number }>();
-    for (const r of data ?? []) {
-      const v = r.artifact_versions as unknown as { id: string; artifact_id: string; status: string; version: number; artifacts: { name: string; kind: string } };
-      if (v.status !== "committed") continue;
+    for (const v of await this.usableOutputs(taskIds)) {
+      if (approvedOnly && v.status !== "committed") continue;
       const cur = best.get(v.artifact_id);
-      if (!cur || v.version > cur.version) best.set(v.artifact_id, { taskId: r.task_id, versionId: v.id, artifactId: v.artifact_id, name: v.artifacts.name, kind: v.artifacts.kind, version: v.version });
+      if (!cur || v.version > cur.version) best.set(v.artifact_id, { taskId: v.task_id, versionId: v.version_id, artifactId: v.artifact_id, name: v.name, kind: v.kind, version: v.version });
     }
     return [...best.values()].map(({ version: _v, ...x }) => x);
   }

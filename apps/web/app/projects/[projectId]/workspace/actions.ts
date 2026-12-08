@@ -74,7 +74,7 @@ export async function decideFromWorkspace(projectId: string, taskId: string, app
   const { error } = await supabase.rpc("decide_task", { p_task_id: taskId, p_approve: approve, p_note: note });
   if (error) fail(path, error);
   revalidatePath(path);
-  redirect(`${path}?notice=${encodeURIComponent(approve ? "Approved. The team's next steps are unblocked." : "Returned to the team with your note.")}`);
+  redirect(`${path}?notice=${encodeURIComponent(approve ? "Approved. The team's next steps are unblocked." : "Returned to the team with your note. Anything built on it is redone with the new result.")}`);
 }
 
 /** Approves every waiting result whose VX Design checks all passed (notes allowed); anything with a failed check is left. */
@@ -83,7 +83,8 @@ export async function approvePassed(projectId: string) {
   const { supabase } = await requireUser();
   const { data: plan } = await supabase.from("plans").select("id").eq("project_id", projectId).eq("status", "approved").maybeSingle();
   if (!plan) fail(path, "No approved plan.");
-  const { data: waiting } = await supabase.from("tasks").select("id, title").eq("plan_id", plan.id).eq("status", "awaiting_approval");
+  // Earlier steps first: a result built ahead on another can only be approved after it.
+  const { data: waiting } = await supabase.from("tasks").select("id, title").eq("plan_id", plan.id).eq("status", "awaiting_approval").order("position");
   const ids = (waiting ?? []).map((t) => t.id);
   const { data: vals } = ids.length ? await supabase.from("validations").select("task_id, execution_id, result, created_at").in("task_id", ids).order("created_at", { ascending: false }) : { data: [] };
   const latest = new Map<string, string | null>();
@@ -93,6 +94,9 @@ export async function approvePassed(projectId: string) {
   for (const t of waiting ?? []) {
     const mine = (vals ?? []).filter((v) => v.task_id === t.id && v.execution_id === latest.get(t.id));
     if (mine.some((v) => v.result === "fail" || v.result === "error")) { held.push(t.title); continue; }
+    // Approved already, together with the earlier step it was built on.
+    const { data: now } = await supabase.from("tasks").select("status").eq("id", t.id).single();
+    if (now?.status === "complete") { approved++; continue; }
     const { error } = await supabase.rpc("decide_task", { p_task_id: t.id, p_approve: true, p_note: "Approved: every VX Design check passed." });
     if (error) held.push(`${t.title} (${error.message})`); else approved++;
   }

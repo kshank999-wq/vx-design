@@ -170,6 +170,7 @@ export default async function WorkspacePage({ params, searchParams }: {
             </ol>
           );
         })()}
+        <p className="small no-print"><Link href={`/projects/${projectId}/status`} data-testid="holdups-link">{W.holdups}</Link></p>
         {role !== "client" && <StageBar supabase={supabase} projectId={projectId} />}
         <Banner error={error} notice={notice} />
       </div>

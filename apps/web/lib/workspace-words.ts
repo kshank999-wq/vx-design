@@ -13,6 +13,7 @@ export const en = {
   // The progress strip at the top
   whereIs: "Where the project is",
   yourTurn: "Your turn: ",
+  holdups: "What's holding up the design →",
   workingPrefix: "Working: ",
   flow: {
     inputs: "Inputs", concept: "Concept", plan: "Plan", design: "Design run", approvals: "Your approvals", release: "Manufacturer package",
@@ -174,6 +175,7 @@ const fr: WorkspaceWords = {
 
   whereIs: "Où en est le projet",
   yourTurn: "À vous : ",
+  holdups: "Ce qui retient la conception →",
   workingPrefix: "En cours : ",
   flow: {
     inputs: "Données", concept: "Concept", plan: "Plan", design: "Exécution de conception", approvals: "Vos accords", release: "Dossier fabricant",

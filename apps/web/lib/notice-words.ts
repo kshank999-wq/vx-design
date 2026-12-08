@@ -69,6 +69,7 @@ const FR: Record<string, string> = {
   "Write the guidance first.": "Écrivez d'abord les consignes.",
   "Approved: outputs committed and downstream tasks unblocked.": "Approuvé : les résultats sont gardés et les étapes suivantes débloquées.",
   "Returned for rework with your note.": "Renvoyé pour être refait avec votre note.",
+  "Returned for rework with your note. Anything built on it is redone with the new result.": "Renvoyé pour être refait avec votre note. Ce qui a été construit dessus est refait avec le nouveau résultat.",
   "New run authorized with the same limits.": "Nouvelle exécution autorisée avec les mêmes limites.",
   "Running straight through: results whose checks pass are approved automatically.": "Exécution d'un trait : les résultats dont les vérifications réussissent sont approuvés automatiquement.",
   "Stopping for approvals again.": "Arrêt de nouveau pour les accords.",
@@ -91,6 +92,7 @@ const FR: Record<string, string> = {
   "This change was already drafted.": "Ce changement a déjà été préparé.",
   "Approved. The team's next steps are unblocked.": "Approuvé. Les étapes suivantes de l'équipe sont débloquées.",
   "Returned to the team with your note.": "Renvoyé à l'équipe avec votre note.",
+  "Returned to the team with your note. Anything built on it is redone with the new result.": "Renvoyé à l'équipe avec votre note. Ce qui a été construit dessus est refait avec le nouveau résultat.",
   "Marked as not needed: the plan stays as it is.": "Marqué comme pas nécessaire : le plan reste tel quel.",
   "Carrying on with the current plan: the work has resumed.": "On continue avec le plan actuel : le travail a repris.",
   "Nothing was paused for this message.": "Rien n'a été mis en pause pour ce message.",
@@ -108,6 +110,7 @@ const FR: Record<string, string> = {
 };
 
 const FR_PATTERNS: [RegExp, (...m: string[]) => string][] = [
+  [/^Give your OK to "(.*)" first: this result was built on it\.$/s, (_, t) => `Donnez d'abord votre accord à « ${t} » : ce résultat a été construit dessus.`],
   [/^Extracted (\d+) requirement\(s\) from (\d+) document\(s\)\.(.*)$/s, (_, r, d, rest) => `${r} exigence(s) extraite(s) de ${d} document(s).${rest}`],
   [/^Found (\d+) part\(s\): (.*)$/s, (_, n, rest) => `${n} composant(s) trouvé(s) : ${rest}`],
   [/^Attached (\d+) file\(s\) to their parts\.$/, (_, n) => `${n} fichier(s) joint(s) à leurs composants.`],

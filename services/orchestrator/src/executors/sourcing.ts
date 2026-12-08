@@ -65,7 +65,7 @@ export function sourcingExecutor(providers: SourcingProvider[]): Executor {
         return parsed.success ? { taskKey: d.taskKey, versionId: d.versionId, design: parsed.data, boards: null as string[] | null } : null;
       });
       if (!source) {
-        return { status: "blocked", reason: "Sourcing needs the committed circuit design of an upstream schematic task " +
+        return { status: "blocked", reason: "Sourcing needs the checked circuit design of an upstream schematic task " +
                                             "('<schematic task>/design'). Run and approve the schematic first." };
       }
 
