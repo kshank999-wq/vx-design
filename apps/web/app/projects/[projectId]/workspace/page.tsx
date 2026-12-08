@@ -20,7 +20,7 @@ import { ChatForm } from "@/components/ChatForm";
 import { CostHint } from "@/components/CostHint";
 import { costHistory, estimate } from "@/lib/cost-estimate";
 import { type PlanChange } from "@vx/planning";
-import { plainLog } from "@/lib/activity";
+import { plainLog, TRY_NUMBER } from "@/lib/activity";
 import { words } from "@/lib/words";
 import { getLocale } from "@/lib/i18n";
 import { workspaceWords } from "@/lib/workspace-words";
@@ -75,11 +75,11 @@ export default async function WorkspacePage({ params, searchParams }: {
     .eq("project_id", projectId).neq("level", "debug").order("id", { ascending: false }).limit(150);
   const activity: { id: number; at: string; step: string; text: string; tone: string; times: number }[] = [];
   for (const l of rawActivity ?? []) {
-    const p = plainLog(l.message, l.level);
+    const p = plainLog(l.message, l.level, locale);
     if (!p) continue;
     const step = (l.executions as unknown as { tasks: { key: string; title: string } | null } | null)?.tasks?.title ?? "";
     const prev = activity.at(-1);
-    const same = prev && prev.step === step && prev.text.replace(/try \d+/, "") === p.text.replace(/try \d+/, "");
+    const same = prev && prev.step === step && prev.text.replace(TRY_NUMBER, "") === p.text.replace(TRY_NUMBER, "");
     if (same) { prev.times++; continue; }
     if (activity.length >= 12) break;
     activity.push({ id: l.id, at: l.created_at, step, text: p.text, tone: p.tone, times: 1 });

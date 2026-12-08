@@ -246,6 +246,16 @@ try {
   await shot(page, "workspace-activity");
   console.log("✓ workspace activity in plain sentences, no AI calls or costs");
 
+  // The same feed in French: the lines are said again from the stored events, not translated text.
+  await page.context().addCookies([{ name: "vx-lang", value: "fr", url: BASE }]);
+  await page.goto(`${projectUrl}/workspace`);
+  const feedFr = await page.getByTestId("ws-log").innerText();
+  assert.match(feedFr, /Ce que l'ordinateur de conception a fait récemment/);
+  assert.match(feedFr, /Terminé|Commencé/);
+  assert.doesNotMatch(feedFr, /\bFinished\b|\bStarted\b|model call|\$\d|claude-/, "no English event lines or internal lines");
+  await page.context().addCookies([{ name: "vx-lang", value: "en", url: BASE }]);
+  console.log("✓ the activity feed reads in French too");
+
   // --- Project overview lists the runs; outsiders see nothing -----------------------------
   await page.goto(`${projectUrl}?tab=plans`);
   await page.getByText(/Overnight 1/).first().waitFor();

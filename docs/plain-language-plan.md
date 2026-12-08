@@ -96,4 +96,6 @@ Screen-by-screen translation (after step 9):
 - [x] Reports: the plain summary of every report, section titles, check sentences and verdicts, and the result page (`components/ReportSummary.tsx`, `lib/plain-checks.ts`, `lib/report-words.ts`). The technical tables under "The technical detail" stay in English: they are for engineers and quote the tools' own terms.
 - [x] Questions and To do (`lib/questions-words.ts`): the questions, choices, answers and read-aloud text; the printable file checklist.
 - [x] Save notices (`lib/notice-words.ts`: the banner and the scroll toast look up the English sentence; unknown ones show as written), upload boxes and the file picker (`lib/upload-words.ts`), the live run strip, step progress and fix suggestions. Client components read the language from `useLocale()` (`components/LocaleProvider.tsx`). Guidance saved from a suggestion stays English: it is written for the design agent.
-- [ ] Activity feed.
+- [x] Activity feed (`lib/activity.ts`): each rule reads the event kind and its numbers from the worker's stored line and says it in the page's language, so old lines show in French too and no new columns are needed. A worker's own reason after "failed:" or "error:" stays as written.
+
+Still English on purpose: the technical tables under reports, staff-only pages (suppliers, knowledge, RFQs, optimisation, AI usage) and their notices, and guidance saved for the design agent.
