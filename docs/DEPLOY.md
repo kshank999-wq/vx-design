@@ -145,6 +145,29 @@ refused. It also checks that email confirmation is required.
 Then by hand: sign up, confirm the email, create a project, upload a specification, and watch a worker pick up the run.
 With the service role key, `pnpm check:integrity` re-hashes stored files and verifies the audit chains.
 
+## 5. Gateway and the Windows app (subscribers' own computers)
+
+The VX Design app (`desktop/`) runs design steps on a subscriber's Windows computer. It holds only that computer's
+device token; the **gateway** (`services/orchestrator/src/gateway.ts`, on Azure Container Apps) holds the database and
+AI keys, answers each computer for its owner's projects only, and makes the AI calls (billed to the account at cost).
+
+One-time Azure setup (the same tenant, app registration and signing account as VX Drafting):
+
+1. App registration `ae3c4d63-78f8-411e-b42d-87ab1a0e5b8f` > Certificates & secrets > Federated credentials > Add:
+   GitHub Actions, organization `kshank999-wq`, repository `vx-design`, entity **Branch**,
+   `claude/practical-davinci-r0wfap`. This one credential lets both workflows sign in (gateway deploy and app signing).
+2. Resource group `vx-design` in West US 2; give the app registration **Contributor** on it (gateway deploy).
+3. On the signing account `vcwriter`, the app registration needs the **Artifact Signing Certificate Profile Signer**
+   role (it already has it if VX Drafting's builds sign with it).
+4. GitHub repository secrets (Settings > Secrets and variables > Actions), entered there only:
+   `GATEWAY_SUPABASE_SERVICE_ROLE_KEY` and `GATEWAY_ANTHROPIC_API_KEY`.
+
+Then push (or run the **Gateway** workflow by hand): it builds the image, creates the container app, and prints its
+address. Set `VX_GATEWAY_URL` to that address on Vercel (not a secret) and redeploy the website. The **Windows app**
+workflow builds, tests, signs and publishes the installer; it appears on `/download`, and installed apps update
+themselves. Raise `VERSION` in `desktop/vxdesign/__init__.py` to release a new version. Until step 1 is done, Windows
+builds are unsigned, tested, kept as workflow artifacts, and not published.
+
 ## Current environment
 
 Set up on 2026-11-18. Nothing here is secret.

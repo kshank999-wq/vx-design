@@ -81,7 +81,9 @@ jobs:
         run: python packaging/build.py app --commit ${{ github.sha }}
 
       - name: Sign in to Azure
+        id: azure
         if: steps.signing.outputs.enabled == 'true'
+        continue-on-error: true # until the federated credential exists: build and test unsigned, publish nothing
         uses: azure/login@v2
         with:
           client-id: ${{ steps.signing.outputs.client_id }}
@@ -89,7 +91,7 @@ jobs:
           subscription-id: ${{ steps.signing.outputs.subscription_id }}
 
       - name: Sign the app
-        if: steps.signing.outputs.enabled == 'true'
+        if: steps.azure.outcome == 'success'
         uses: azure/artifact-signing-action@v2
         with:
           endpoint: ${{ steps.signing.outputs.endpoint }}
@@ -116,6 +118,10 @@ jobs:
         working-directory: desktop
         run: python packaging/e2e.py -- dist\VXDesign\VXDesign.exe
 
+      - name: Unsigned build
+        if: steps.azure.outcome != 'success'
+        run: Write-Host "::warning::Azure sign-in was not possible, so this build is unsigned and will not be published. Add the federated credential for this branch on the app registration (see DEPLOY.md)."
+
       - name: Build the installer
         working-directory: desktop
         run: |
@@ -123,7 +129,7 @@ jobs:
           python packaging/build.py installer
 
       - name: Sign the installer
-        if: steps.signing.outputs.enabled == 'true'
+        if: steps.azure.outcome == 'success'
         uses: azure/artifact-signing-action@v2
         with:
           endpoint: ${{ steps.signing.outputs.endpoint }}
@@ -139,7 +145,7 @@ jobs:
           exclude-azure-cli-credential: false
 
       - name: Check the signatures
-        if: steps.signing.outputs.enabled == 'true'
+        if: steps.azure.outcome == 'success'
         working-directory: desktop
         run: |
           foreach ($f in "dist\VXDesign\VXDesign.exe", "dist\VX-Design-Setup-${{ steps.signing.outputs.version }}.exe") {
@@ -165,6 +171,6 @@ jobs:
           if-no-files-found: warn
 
       - name: Publish to vx-design.com
-        if: github.ref == 'refs/heads/claude/practical-davinci-r0wfap'
+        if: github.ref == 'refs/heads/claude/practical-davinci-r0wfap' && steps.azure.outcome == 'success'
         working-directory: desktop
-        run: python packaging/publish.py dist\VX-Design-Setup-${{ steps.signing.outputs.version }}.exe --signed ${{ steps.signing.outputs.enabled }}
+        run: python packaging/publish.py dist\VX-Design-Setup-${{ steps.signing.outputs.version }}.exe --signed true

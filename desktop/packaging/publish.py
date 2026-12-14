@@ -56,7 +56,10 @@ def call(method: str, url: str, token: str | None = None, body: dict | None = No
 
 
 def gateway_url(site: str) -> str:
+    """The gateway's address from the website; "" while the website is deploying; None when it isn't set up."""
     status, res = call("GET", f"{site}/api/app/config")
+    if status == 503:
+        return None  # type: ignore[return-value]
     if status != 200 or not isinstance(res, dict) or not res.get("gateway_url"):
         return ""
     return str(res["gateway_url"]).rstrip("/")
@@ -80,6 +83,10 @@ def main() -> None:
     deadline = time.time() + 25 * 60
     while True:
         server = a.gateway.rstrip("/") or gateway_url(a.site)
+        if server is None:
+            print("::warning::Not published: the website has no gateway address yet (set VX_GATEWAY_URL on Vercel "
+                  "once the gateway is deployed). The installer is kept with this build's artifacts.")
+            return
         if server:
             status, res = call("POST", f"{server}/v1/releases", oidc_token(), body)
             if status == 201:
