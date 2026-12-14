@@ -61,7 +61,7 @@ export default async function RunPage({ params, searchParams }: {
   const { error, notice, guide } = await searchParams;
   const { supabase, userId } = await requireUser();
 
-  const { data: run } = await supabase.from("runs").select("*, plans(version), projects(name)")
+  const { data: run } = await supabase.from("runs").select("*, plans(version, label), projects(name)")
     .eq("id", runId).eq("project_id", projectId).maybeSingle();
   if (!run) notFound();
 
@@ -210,7 +210,7 @@ export default async function RunPage({ params, searchParams }: {
       <div className="run-main">
       <p className="crumbs">
         <Link href="/projects">{R.projects}</Link> / <Link href={`/projects/${projectId}`}>{(run.projects as { name: string }).name}</Link> /{" "}
-        <Link href={`/projects/${projectId}/plans/${run.plan_id}`}>{R.planV((run.plans as { version: number }).version)}</Link> /
+        <Link href={`/projects/${projectId}/plans/${run.plan_id}`}>{R.planV((run.plans as { label: string | null }).label ?? (run.plans as { version: number }).version)}</Link> /
       </p>
       <div className="row spread">
         <div className="run-title">

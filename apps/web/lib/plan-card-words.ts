@@ -30,7 +30,11 @@ export const en = {
   leave: " You can leave this page; the work continues, and this page links to the plan when it is ready.",
   noWorker: (min: number) => `No worker has picked this up after ${min} minutes. Check that the VX worker on your computer is running.`,
   failed: (v: number | null, error: string) => `${v ? `Updating plan v${v}` : "Plan generation"} failed: ${error}`,
-  ready: (v: number | null, as: number | undefined) => `${v ? `Plan v${v} was updated` : "The plan is ready"}${as ? ` as v${as}` : ""}:`,
+  ready: (v: number | null, as: number | string | undefined) => `${v ? `Plan v${v} was updated` : "The plan is ready"}${as ? ` as v${as}` : ""}:`,
+  addendumWorking: (v: number) => `Writing the way forward from plan v${v}`,
+  addendumStep: "Working out what is left and a solution for each hold-up",
+  addendumFailed: (v: number, error: string) => `The way forward from plan v${v} could not be written: ${error}`,
+  addendumReady: (as: string) => `The way forward is ready as plan v${as}:`,
   openIt: "open it",
 
   // Proposed plan updates
@@ -92,6 +96,10 @@ const fr: PlanCardWords = {
   noWorker: (min) => `Aucun ordinateur de travail ne l'a prise après ${min} minutes. Vérifiez que le VX worker de votre ordinateur fonctionne.`,
   failed: (v, error) => `${v ? `La mise à jour du plan v${v}` : "La préparation du plan"} a échoué : ${error}`,
   ready: (v, as) => `${v ? `Le plan v${v} a été mis à jour` : "Le plan est prêt"}${as ? ` en v${as}` : ""} :`,
+  addendumWorking: (v) => `Rédaction de la suite à partir du plan v${v}`,
+  addendumStep: "Recensement de ce qui reste et d'une solution pour chaque blocage",
+  addendumFailed: (v, error) => `La suite à partir du plan v${v} n'a pas pu être rédigée : ${error}`,
+  addendumReady: (as) => `La suite est prête, en plan v${as} :`,
   openIt: "l'ouvrir",
 
   proposals: "Mises à jour du plan proposées",

@@ -48,6 +48,7 @@ export class OfflineModel implements LanguageModel {
       : req.purpose.startsWith("prior_work") ? offlinePriorWork(prompt)
       : req.purpose.startsWith("assembly_instructions") ? offlineAssembly(prompt)
       : req.purpose.startsWith("part_identify") ? offlinePartIdentity(prompt)
+      : req.purpose.includes("plan_addendum") ? offlineAddendum(prompt)
       : req.purpose.includes("revise_plan") ? offlineRevision(prompt)
       : this.plan(prompt);
     const output = req.schema.parse(raw);
@@ -147,6 +148,25 @@ export class OfflineModel implements LanguageModel {
  * Offline stand-in for a plan revision (not AI): the first task (the architecture) takes the new requirements and
  * cites every input the plan must address that no task cites yet. Nothing else changes.
  */
+/** Offline addendum: every hold-up listed as a problem; each stuck task gets a note on how it goes forward. */
+export function offlineAddendum(prompt: string) {
+  const tasks = [...prompt.matchAll(/^TASK (.*)$/gm)].map((m) => JSON.parse(m[1]!) as { key: string; description: string });
+  const states = (prompt.split(/^Task states:\n/m)[1] ?? "").split(/^Hold-ups/m)[0]!;
+  const stuck = [...states.matchAll(/^- ([a-z0-9-]+): (couldn't finish|waiting for something)/gm)].map((m) => m[1]!);
+  const holds = [...((prompt.split(/^Hold-ups \(\d+\):\n/m)[1] ?? "").split(/\n(?:Also:|Finished tasks)/)[0]!).matchAll(/^- (.+)$/gm)].map((m) => m[1]!).filter((l) => l !== "none");
+  const changed = tasks.filter((t) => stuck.includes(t.key)).map((t) => ({ ...t,
+    description: `${t.description} Way forward: start again from the latest inputs and say what is missing instead of stopping (offline addendum).` }));
+  return {
+    summary: `Offline addendum (not AI-generated): ${holds.length} hold-up(s) listed and ${changed.length} stuck step(s) given a way forward.`,
+    changed_tasks: changed, removed_tasks: [], deferred_requirements: [], assumptions: [],
+    remaining: `Finish the ${stuck.length} stuck step(s), then the steps after them (offline addendum).`,
+    problems: holds.map((h) => ({ problem: h.split(" — ")[0]!, cause: "See the design status report (offline addendum).",
+      solution: /owner|your OK|decision|file|question/i.test(h) ? "The owner clears it as the status report says." : "The changed step tries a different way forward.",
+      who: /design computer|worker|Docker|tool/i.test(h) ? "tools" as const : /owner|your OK|decision|file|question/i.test(h) ? "owner" as const : "design" as const,
+      task_keys: stuck.filter((k) => h.includes(k)) })),
+  };
+}
+
 export function offlineRevision(prompt: string) {
   const tasks = [...prompt.matchAll(/^TASK (.*)$/gm)].map((m) => JSON.parse(m[1]!) as { key: string; requirement_refs: string[]; basis?: { mode: string; sources: string[]; reason: string; concerns: string[]; alternatives: string[] } | null });
   const fresh = (prompt.split(/^Requirements that are new or changed since then[^\n]*\n/m)[1] ?? "").split("\n\n")[0]!;

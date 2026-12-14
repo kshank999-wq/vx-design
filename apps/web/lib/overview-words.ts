@@ -88,7 +88,7 @@ export const en = {
 
   // Plans and runs
   plans: "Plans",
-  planV: (v: number) => `Plan v${v}`,
+  planV: (v: number | string) => `Plan v${v}`,
   noPlans: "No plans yet.",
   generating: "Generating plan… (can take a few minutes)",
   generate: "Generate plan from requirements",

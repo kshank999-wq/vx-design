@@ -178,9 +178,9 @@ export async function loadPlanInputs(supabase: SupabaseClient, projectId: string
 }
 
 /** The latest plan as the planner revises it: its tasks with dependencies and requirement refs, deferrals, assumptions. */
-export async function loadPreviousPlan(supabase: Supa, projectId: string): Promise<(PreviousPlan & { id: string; created_at: string }) | null> {
-  const { data: plan } = await supabase.from("plans").select("id, version, summary, deferred, assumptions, created_at").eq("project_id", projectId)
-    .order("version", { ascending: false }).limit(1).maybeSingle();
+export async function loadPreviousPlan(supabase: Supa, projectId: string, planId?: string): Promise<(PreviousPlan & { id: string; created_at: string }) | null> {
+  const q = supabase.from("plans").select("id, version, summary, deferred, assumptions, created_at").eq("project_id", projectId);
+  const { data: plan } = await (planId ? q.eq("id", planId) : q.order("version", { ascending: false }).limit(1)).maybeSingle();
   if (!plan) return null;
   const [{ data: tasks }, { data: reqs }] = await Promise.all([
     supabase.from("tasks").select("id, key, title, discipline, description, required_tools, acceptance_tests, approval_policy, risk_level, estimated_hours, basis, board, " +

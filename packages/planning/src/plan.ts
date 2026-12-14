@@ -100,7 +100,11 @@ export interface PlanResult {
   usage: Usage[];
   /** Set when the plan revises an earlier one rather than being made from scratch. */
   revision?: PlanRevisionSummary;
+  /** Set when the plan is an addendum: the way forward from where the design stands (shown as e.g. v12B). */
+  addendum?: PlanAddendumSummary;
 }
+export interface PlanAddendumProblem { problem: string; cause: string; solution: string; who: "design" | "owner" | "tools"; task_keys: string[] }
+export interface PlanAddendumSummary { of_version: number; remaining: string; problems: PlanAddendumProblem[] }
 export interface PlanRevisionSummary { from_version: number; changed: string[]; added: string[]; removed: { key: string; reason: string }[]; new_requirements: number }
 
 export class PlanValidationError extends Error {

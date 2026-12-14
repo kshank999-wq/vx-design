@@ -20,15 +20,16 @@ export async function activePlanRequest(supabase: SupabaseClient, projectId: str
  * is ready; a failure shows the reason.
  */
 export async function PlanRequestStatus({ supabase, projectId }: { supabase: SupabaseClient; projectId: string }) {
-  const { data: r } = await supabase.from("plan_requests").select("id, status, requirements, error, plan_id, created_at, claimed_at, completed_at, revise:payload->revise_from->version, plans(version)")
+  const { data: r } = await supabase.from("plan_requests").select("id, status, requirements, error, plan_id, created_at, claimed_at, completed_at, revise:payload->revise_from->version, addendum:payload->addendum->of_version, plans(version, label)")
     .eq("project_id", projectId).order("created_at", { ascending: false }).limit(1).maybeSingle();
   if (!r) return null;
   const T = planCardWords(await getLocale());
   const revise = r.revise as number | null;
+  const addendum = r.addendum as number | null;
   if (r.status === "queued" || r.status === "running") {
     const waiting = r.status === "queued";
     const stuck = waiting && Date.now() - new Date(r.created_at).getTime() > 3 * 60_000;
-    const what = revise ? T.updating(revise) : T.building(r.requirements);
+    const what = addendum ? T.addendumWorking(addendum) : revise ? T.updating(revise) : T.building(r.requirements);
     return (
       <div className="card build-status" data-testid="plan-request" data-status={r.status} role="status" aria-live="polite">
         <div className="row spread">
@@ -42,7 +43,7 @@ export async function PlanRequestStatus({ supabase, projectId }: { supabase: Sup
         <ol className="build-steps small">
           <li className="done">{T.sent}</li>
           <li className={waiting ? "now" : "done"}>{T.pickedUp}</li>
-          <li className={waiting ? "" : "now"}>{revise ? T.reworking : T.planning}</li>
+          <li className={waiting ? "" : "now"}>{addendum ? T.addendumStep : revise ? T.reworking : T.planning}</li>
           <li>{T.savedDraft}</li>
         </ol>
         <p className="small muted">{revise ? T.quick : T.slow}{T.leave}</p>
@@ -53,8 +54,8 @@ export async function PlanRequestStatus({ supabase, projectId }: { supabase: Sup
   }
   // Only recent outcomes are shown: older ones are in the plan list.
   if (!r.completed_at || Date.now() - new Date(r.completed_at).getTime() > 24 * 3600_000) return null;
-  if (r.status === "failed") return <p className="banner banner-error" data-testid="plan-request" data-status="failed">{T.failed(revise, r.error)}</p>;
-  const v = (r.plans as unknown as { version: number } | null)?.version;
-  return <p className="banner banner-notice" data-testid="plan-request" data-status="done">{T.ready(revise, v)}{" "}
+  if (r.status === "failed") return <p className="banner banner-error" data-testid="plan-request" data-status="failed">{addendum ? T.addendumFailed(addendum, r.error) : T.failed(revise, r.error)}</p>;
+  const made = r.plans as unknown as { version: number; label: string | null } | null;
+  return <p className="banner banner-notice" data-testid="plan-request" data-status="done">{addendum && made?.label ? T.addendumReady(made.label) : T.ready(revise, made?.label ?? made?.version)}{" "}
     <Link href={`/projects/${projectId}/plans/${r.plan_id}`}>{T.openIt}</Link>.</p>;
 }

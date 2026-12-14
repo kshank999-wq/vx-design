@@ -14,14 +14,16 @@ export async function processPlanRequest(db: WorkerDb, model: { model: LanguageM
   const req = await db.claimPlanRequest(workerId);
   if (!req) return 0;
   const tag = `[${workerId}] plan request ${req.id.slice(0, 8)} (${req.requirements} requirements)`;
-  console.log(`${tag}: ${(req.payload as PlanRequestPayload).revise_from ? `revising plan v${(req.payload as PlanRequestPayload).revise_from!.version}` : "generating"}`);
+  const rp = req.payload as PlanRequestPayload;
+  console.log(`${tag}: ${rp.addendum ? `writing an addendum to plan v${rp.addendum.of_version}` : rp.revise_from ? `revising plan v${rp.revise_from.version}` : "generating"}`);
   const p = req.payload as PlanRequestPayload;
   const metered = meteredFor(db, model.model, req.project_id);
   try {
     // An update of the latest plan when the request carries it (much less work than planning from scratch).
     const plan = p.revise_from
       ? await revisePlan(p.revise_from, p.requirements, metered, { changes: p.changes ?? [], changedRefs: p.changed_refs ?? [], capabilities: p.capabilities,
-                                                                       projectContext: p.context, inputIds: p.input_ids, mustAddress: p.must_address ?? [], maxTokens: PLAN_MAX_TOKENS })
+                                                                       projectContext: p.context, inputIds: p.input_ids, mustAddress: p.must_address ?? [], maxTokens: PLAN_MAX_TOKENS,
+                                                                       addendum: p.addendum ?? undefined })
       : await generatePlan(p.requirements, metered, { capabilities: p.capabilities, projectContext: p.context, inputIds: p.input_ids, mustAddress: p.must_address ?? [],
                                                          maxTokens: PLAN_MAX_TOKENS });
     const payload = planPayload(plan, { model: model.label, offline: model.offline, supervisionMode: p.supervision_mode, inputs: p.inputs, requestId: req.id });

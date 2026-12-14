@@ -148,3 +148,42 @@ test("a revision works the changes into the existing plan: only affected tasks c
   assert.equal(m.plan.tasks.some((t) => t.upstream_keys.includes("enclosure-envelope")), false);
   assert.ok(m.adjustments.some((a) => /dropped requirement\(s\) no longer active: REQ-PWR-001/.test(a)));
 });
+
+test("an addendum keeps finished tasks, gives stuck ones a way forward, and lists every hold-up with its solution", async () => {
+  const { revisePlan, applyRevision, planPayload } = await import("../src/index.ts");
+  const reqs = [
+    { refCode: "REQ-FUN-001", kind: "functional", priority: "must", status: "confirmed", text: "Show timecode." },
+    { refCode: "REQ-PWR-001", kind: "power", priority: "must", status: "confirmed", text: "Run 8 hours." },
+  ];
+  const first = await generatePlan(reqs, new OfflineModel());
+  const prev = { version: 12, summary: first.summary, deferred: first.deferred, assumptions: first.assumptions,
+    tasks: first.tasks.map((t) => ({ key: t.key, title: t.title, discipline: t.discipline, description: t.description ?? "", upstream_keys: t.upstreamKeys,
+      requirement_refs: t.requirementRefs, acceptance_tests: t.acceptanceTests.map((a) => ({ description: a.description, method: a.method, validation_kind: a.validationKind ?? null })),
+      risk_level: t.riskLevel, required_tools: t.requiredTools, approval_required: t.approvalRequired, approval_reason: t.approvalReason ?? null,
+      estimated_hours: t.estimatedHours ?? null, basis: t.basis ?? null })) };
+  const situation = {
+    of_version: 12, done_keys: ["architecture"],
+    task_states: ["architecture: done", "power-budget: couldn't finish — the regulator's dropout is not in the datasheet", "schematic: not started"],
+    holdups: ["Power budget couldn't finish — the regulator's dropout is not in the datasheet. Holds up: Schematic. Clears when: fix the cause, then try again."],
+    notes: ["The last run stopped: Nothing more can run without your input."],
+  };
+  const r = await revisePlan(prev, reqs, new OfflineModel(), { changes: [], addendum: situation });
+  assert.equal(r.promptVersion, "plan-addendum-v1");
+  assert.deepEqual(r.revision?.changed, ["power-budget"], "only the stuck task changes");
+  assert.match(r.tasks.find((t) => t.key === "power-budget")!.description ?? "", /Way forward/);
+  assert.deepEqual(r.tasks.find((t) => t.key === "architecture"), first.tasks.find((t) => t.key === "architecture"), "the finished task is kept as it is");
+  assert.equal(r.addendum?.of_version, 12);
+  assert.equal(r.addendum?.problems.length, 1);
+  assert.match(r.addendum!.problems[0]!.problem, /Power budget couldn't finish/);
+  assert.ok(r.addendum?.remaining);
+  // The payload records the addendum, which the database turns into the label (v12B).
+  const payload = planPayload(r, { model: "offline", offline: true, supervisionMode: "guided", inputs: [] });
+  assert.equal((payload.generator as { addendum?: { of_version: number } }).addendum?.of_version, 12);
+  // A model that changes or removes a finished task is overruled: done work carries over untouched.
+  const arch = prev.tasks.find((t) => t.key === "architecture")!;
+  const m = applyRevision(prev, { summary: "s", changed_tasks: [{ ...arch, title: "Redo it all" }], removed_tasks: [{ key: "architecture", reason: "x" }],
+    deferred_requirements: [], assumptions: [] }, ["REQ-FUN-001", "REQ-PWR-001"], ["architecture"]);
+  assert.equal(m.plan.tasks.find((t) => t.key === "architecture")?.title, arch.title);
+  assert.ok(m.adjustments.includes('"architecture": kept as it is (already done)'));
+  assert.ok(m.adjustments.includes('"architecture": not removed (already done)'));
+});

@@ -9,7 +9,7 @@ const en = {
   title: "What's holding up the design",
   lead: "The design keeps going wherever it can: a step starts as soon as the steps it needs are done or have a result that passed every check and only waits for your OK. Nothing becomes final without your OK, and sending a result back redoes only what was built on it. This page shows what can continue, what waits on other parts, and each thing holding the design up, with what clears it.",
   print: "Print",
-  planV: (v: number) => ` · plan v${v}`,
+  planV: (v: string) => ` · plan ${v}`,
   summary: (d: { total: number; done: number; working: number; awaiting: number; canContinue: number; waiting: number }) =>
     [`${d.done} of ${d.total} steps done`, d.working ? `${d.working} being worked on` : null, d.awaiting ? `${d.awaiting} waiting for your OK` : null,
      d.canContinue ? `${d.canContinue} can continue now` : null, d.waiting ? `${d.waiting} waiting on other parts` : null].filter(Boolean).join(" · "),
@@ -72,7 +72,7 @@ const fr: typeof en = {
   title: "Ce qui retient la conception",
   lead: "La conception avance partout où elle le peut : une étape commence dès que les étapes dont elle a besoin sont terminées, ou ont un résultat qui a réussi toutes les vérifications et n'attend plus que votre accord. Rien ne devient définitif sans votre accord, et renvoyer un résultat ne refait que ce qui a été construit dessus. Cette page montre ce qui peut continuer, ce qui attend d'autres parties, et chaque chose qui retient la conception, avec ce qui la lève.",
   print: "Imprimer",
-  planV: (v) => ` · plan v${v}`,
+  planV: (v) => ` · plan ${v}`,
   summary: (d) =>
     [`${d.done} étape${d.done > 1 ? "s" : ""} terminée${d.done > 1 ? "s" : ""} sur ${d.total}`, d.working ? `${d.working} en cours` : null,
      d.awaiting ? `${d.awaiting} en attente de votre accord` : null, d.canContinue ? `${d.canContinue} peu${d.canContinue > 1 ? "vent" : "t"} continuer maintenant` : null,

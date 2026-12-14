@@ -9,6 +9,11 @@ import { words } from "@/lib/words";
 import { getLocale } from "@/lib/i18n";
 import { dateTag, planWords } from "@/lib/plan-words";
 import { approvePlanNow } from "../plans/[planId]/actions";
+import { createPlan } from "../actions";
+import { planName } from "@/lib/plan-label";
+import { addendumBase } from "@/lib/design-status-load";
+import { activePlanRequest, PlanRequestStatus } from "@/components/PlanRequestStatus";
+import { PlanAddendum, type AddendumInfo } from "@/components/PlanAddendum";
 
 /**
  * The plan, in one place: the latest plan (a new version waiting for approval, or the one in use) with a big green
@@ -32,7 +37,7 @@ export default async function PlanOverviewPage({ params, searchParams }: {
   const [{ data: project }, { data: me }, { data: plans }] = await Promise.all([
     supabase.from("projects").select("name").eq("id", projectId).maybeSingle(),
     supabase.from("project_members").select("role").eq("project_id", projectId).eq("user_id", userId).maybeSingle(),
-    supabase.from("plans").select("id, version, status, created_at, approved_at, summary, generator").eq("project_id", projectId).order("version"),
+    supabase.from("plans").select("id, version, label, status, created_at, approved_at, summary, generator").eq("project_id", projectId).order("version"),
   ]);
   if (!project) notFound();
   const all = plans ?? [];
@@ -66,18 +71,32 @@ export default async function PlanOverviewPage({ params, searchParams }: {
     const keys = new Set(now.map((t) => t.key));
     for (const o of before.values()) if (!keys.has(o.key)) changes.push({ version: p.version, at: p.created_at, kind: "taken out", key: o.key, title: o.title });
   }
-  const steps = byPlan.get(shown.id) ?? [];
+  // A proposed version shows the steps the plan in use has finished as done: approving carries those results over.
+  const inUseDone = new Map((inUse && shown.id !== inUse.id ? byPlan.get(inUse.id) ?? [] : []).filter((t) => t.status === "complete").map((t) => [t.key, t]));
+  const steps = (byPlan.get(shown.id) ?? []).map((t) => {
+    const o = inUseDone.get(t.key);
+    return t.status !== "complete" && o && o.title === t.title && (o.description ?? "") === (t.description ?? "") ? { ...t, status: "complete" } : t;
+  });
   const canApprove = me?.role === "owner" && !!pending && shown.id === pending.id;
   const label = words(locale).planState;
   const done = steps.filter((t) => t.status === "complete").length;
   const shownChanges = changes.filter((c) => c.version <= shown.version);
+  // Version number -> its name (v12, or v12B for an addendum).
+  const nameOf = new Map(all.map((p) => [p.version, planName(p)]));
+  const vName = (v: number) => nameOf.get(v) ?? `v${v}`;
+  const addendum = (shown.generator as { addendum?: AddendumInfo } | null)?.addendum ?? null;
+  // "Plan the way forward": an addendum to the plan in use, named after it with the next letter (v12 -> v12B -> v12C).
+  const canPlanOn = !!inUse && (me?.role === "owner" || me?.role === "engineer");
+  const building = canPlanOn ? await activePlanRequest(supabase, projectId) : null;
+  const base = inUse ? addendumBase(inUse) : 0;
+  const nextName = `v${base}${String.fromCharCode(66 + all.filter((p) => new RegExp(`^${base}[B-Z]$`).test(p.label ?? "")).length)}`;
 
   return (
     <main className="plan-overview">
       <div className="plan-main">
         <p className="crumbs"><Link href="/projects">{P.projects}</Link> / <Link href={`/projects/${projectId}`}>{project.name}</Link> /</p>
         <div className="row spread wrap">
-          <h1>{P.planV(shown.version)} <span className={`pill pill-${shown.status} big`}>{label(shown.status)}</span> <HelpTip topic="plan-page" /></h1>
+          <h1>{P.planV(planName(shown).slice(1))} <span className={`pill pill-${shown.status} big`}>{label(shown.status)}</span> <HelpTip topic="plan-page" /></h1>
           {canApprove && (
             <form action={approvePlanNow.bind(null, projectId, shown.id, true)} data-testid="approve-plan-top">
               <SubmitButton variant="go" pendingText={P.approvingStarting}>{P.approveThis}</SubmitButton>
@@ -86,10 +105,12 @@ export default async function PlanOverviewPage({ params, searchParams }: {
         </div>
         <Banner error={error} notice={notice} />
         {pending && inUse && shown.id === pending.id && (
-          <p className="banner banner-warn">{P.runsOnNow(inUse.version, shown.version).map((x, i) => (i % 2 ? <strong key={i}>{x}</strong> : x))}{" "}
+          <p className="banner banner-warn">{P.runsOnNow(planName(inUse).slice(1), planName(shown).slice(1)).map((x, i) => (i % 2 ? <strong key={i}>{x}</strong> : x))}{" "}
             <Link href={`/projects/${projectId}/plans/${shown.id}#approve-now`}>{P.seeWhatChanges}</Link>.</p>
         )}
+        <PlanRequestStatus supabase={supabase} projectId={projectId} />
         {shown.summary && <ReadMore text={shown.summary} lines={3} />}
+        {addendum && <PlanAddendum a={addendum} P={P} stepHref={(k) => `#step-${k}`} />}
         <p className="small muted">{P.stepsDone(steps.length, done)}</p>
 
         <ol className="plan-steps" data-testid="plan-steps">
@@ -98,12 +119,22 @@ export default async function PlanOverviewPage({ params, searchParams }: {
             return (
               <li key={t.id} id={`step-${t.key}`} className="plan-step" style={{ background: colorOf(v) }}>
                 <div className="row spread wrap"><strong>{t.title}</strong>
-                  <span className="small muted">{t.status === "complete" ? P.glanceState.complete : t.status === "failed" ? P.glanceState.failed : t.status === "blocked" ? P.glanceState.blocked : P.glanceState.other}{v > 1 ? P.changedIn(v) : ""}</span></div>
+                  <span className="small muted">{t.status === "complete" ? P.glanceState.complete : t.status === "failed" ? P.glanceState.failed : t.status === "blocked" ? P.glanceState.blocked : P.glanceState.other}{v > 1 ? P.changedIn(vName(v).slice(1)) : ""}</span></div>
                 {t.description && <div className="small"><ReadMore text={t.description} lines={2} /></div>}
               </li>
             );
           })}
         </ol>
+
+        {canPlanOn && (
+          <section className="card" data-testid="way-forward">
+            <h2>{P.wayForward}</h2>
+            <p className="small">{P.wayForwardWhy(planName(inUse!), nextName)}</p>
+            <form action={createPlan.bind(null, projectId, "plan", "addendum")}>
+              <SubmitButton variant="secondary" pendingText={P.wayForwardWorking} disabled={!!building}>{building ? P.wayForwardWorking : P.wayForward}</SubmitButton>
+            </form>
+          </section>
+        )}
 
         <h2 id="archive">{P.earlier}</h2>
         <ul className="list plan-archive" data-testid="plan-archive">
@@ -111,7 +142,7 @@ export default async function PlanOverviewPage({ params, searchParams }: {
             const c = changes.filter((x) => x.version === p.version);
             return (
               <li key={p.id} style={{ borderLeft: `6px solid ${colorOf(p.version) === "transparent" ? "var(--line)" : colorOf(p.version)}` }}>
-                <Link href={`/projects/${projectId}/plans/${p.id}`}><strong>v{p.version}</strong></Link> <span className="muted small">· {(p.generator as { archived_at?: string } | null)?.archived_at ? P.archived : label(p.status)} · {new Date(p.created_at).toLocaleDateString(dateTag(locale))}</span>
+                <Link href={`/projects/${projectId}/plans/${p.id}`}><strong>{planName(p)}</strong></Link> <span className="muted small">· {(p.generator as { archived_at?: string } | null)?.archived_at ? P.archived : label(p.status)} · {new Date(p.created_at).toLocaleDateString(dateTag(locale))}</span>
                 <div className="small muted">{p.version === 1 ? P.firstPlan : c.length ? P.versionChanges(c.filter((x) => x.kind === "changed").length, c.filter((x) => x.kind === "new").length, c.filter((x) => x.kind === "taken out").length) : P.noStepChanges}</div>
               </li>
             );
@@ -124,7 +155,7 @@ export default async function PlanOverviewPage({ params, searchParams }: {
         <p className="small muted">{P.newestFirst}</p>
         {[...shownChanges].reverse().map((c, i) => (
           <a key={i} href={c.kind === "taken out" ? "#archive" : `#step-${c.key}`} className="change-box" style={{ background: colorOf(c.version) }}>
-            <span className="small"><strong>v{c.version}</strong> · {new Date(c.at).toLocaleDateString(dateTag(locale), { month: "short", day: "numeric" })} · {P.kind[c.kind]}</span>
+            <span className="small"><strong>{vName(c.version)}</strong> · {new Date(c.at).toLocaleDateString(dateTag(locale), { month: "short", day: "numeric" })} · {P.kind[c.kind]}</span>
             <span className={c.kind === "taken out" ? "struck" : undefined}>{c.title}</span>
           </a>
         ))}

@@ -298,6 +298,36 @@ try {
   assert.equal(resp.status(), 404, "outsider gets 404 for the run");
   console.log("✓ outsiders cannot open the run");
 
+  // --- Plan the way forward: an addendum (v1B) that keeps finished steps and solves each hold-up ----------
+  await page.goto(`${projectUrl}/plan`);
+  const wf = page.getByTestId("way-forward");
+  await wf.waitFor();
+  assert.match(await wf.innerText(), /writes an addendum: plan v1B/);
+  await wf.getByRole("button", { name: "Plan the way forward" }).click();
+  await page.waitForURL(/\/plan\?/, { timeout: 120_000 });
+  await expectNoError(page);
+  await page.getByRole("heading", { name: /Plan v1B/ }).waitFor();
+  const add = await page.getByTestId("plan-addendum").innerText();
+  assert.match(add, /An addendum to plan v1/);
+  assert.match(add, /What's left/);
+  assert.match(add, /Problems and how to solve them/);
+  await shot(page, "plan-addendum");
+  const [addPlan] = await db(`plans?project_id=eq.${projectId}&label=eq.1B&select=id,version,status,generator`);
+  assert.ok(addPlan, "the addendum is stored as plan 1B");
+  assert.equal(addPlan.generator.addendum.of_version, 1);
+  const addTasks = await db(`tasks?plan_id=eq.${addPlan.id}&select=key,title,description`);
+  const oldTasks = await db(`tasks?plan_id=eq.${planId}&select=key,title,description,status`);
+  for (const t of oldTasks.filter((x) => x.status === "complete")) {
+    const n = addTasks.find((x) => x.key === t.key);
+    assert.ok(n, `finished step ${t.key} kept`);
+    assert.equal(n.description, t.description, `finished step ${t.key} unchanged`);
+  }
+  const doneBefore = oldTasks.filter((x) => x.status === "complete").length;
+  assert.ok(doneBefore > 0, "some steps were finished before the addendum");
+  assert.match(await page.locator("main").innerText(), new RegExp(`\\d+ steps · ${doneBefore} done`), "the draft shows the finished steps it keeps as done");
+  assert.match(add, /needs a worker or tool set up/, "a missing design computer is a tools problem");
+  console.log(`✓ "Plan the way forward" made plan v1B: what's left, ${addPlan.generator.addendum.problems.length} problem(s) with solutions, finished steps kept`);
+
   await kill(b);
   console.log("\nG2 end-to-end flow passed.");
 } catch (e) {

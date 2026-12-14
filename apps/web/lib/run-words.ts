@@ -10,7 +10,7 @@ const plFr = (n: number, one: string, many: string) => (n > 1 ? many : one);
 
 export const en = {
   projects: "Projects",
-  planV: (v: number) => `Plan v${v}`,
+  planV: (v: number | string) => `Plan v${v}`,
   run: (n: number | undefined, custom: string | null) => `Run ${n ?? "?"}${custom ? ` · ${custom}` : ""}`,
   replaced: "Replaced",
   execState: { queued: "waiting to start", running: "working", succeeded: "finished", failed: "didn't finish", canceled: "stopped",

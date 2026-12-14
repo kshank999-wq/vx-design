@@ -63,7 +63,7 @@ export default async function ProjectPage({ params, searchParams }: {
       .eq("project_id", projectId).order("created_at"),
     supabase.from("requirements").select("id, ref_code, kind, priority, status, text, source_section, source_page, source_excerpt, block_id, notes, document_id")
       .eq("project_id", projectId).order("ref_code"),
-    supabase.from("plans").select("id, version, status, summary, created_at, generator").eq("project_id", projectId).order("version", { ascending: false }),
+    supabase.from("plans").select("id, version, label, status, summary, created_at, generator").eq("project_id", projectId).order("version", { ascending: false }),
     supabase.from("project_members").select("role").eq("project_id", projectId).eq("user_id", userId).maybeSingle(),
     supabase.from("runs").select("id, name, status, mode, created_at, report, plans(version)").eq("project_id", projectId)
       .order("created_at", { ascending: false }).limit(10),
@@ -293,7 +293,7 @@ export default async function ProjectPage({ params, searchParams }: {
         <ul className="list">
           {(plans ?? []).map((p) => (
             <li key={p.id}>
-              <Link href={`/projects/${projectId}/plans/${p.id}`}><strong>{O.planV(p.version)}</strong></Link>
+              <Link href={`/projects/${projectId}/plans/${p.id}`}><strong>{O.planV(p.label ?? p.version)}</strong></Link>
               <span className={`pill pill-${p.status}`}>{planState(p.status)}</span>
               <span className="muted small"> {(p.generator as { model?: string })?.model}</span>
               {p.summary && <div className="muted small">{p.summary}</div>}

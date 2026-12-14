@@ -15,6 +15,8 @@ import { requireUser } from "@/lib/auth";
 import { PlanChangesNotice } from "@/components/PlanChangesNotice";
 import { costHistory, estimate } from "@/lib/cost-estimate";
 import { activePlanRequest, PlanRequestStatus } from "@/components/PlanRequestStatus";
+import { PlanAddendum, type AddendumInfo } from "@/components/PlanAddendum";
+import { planName } from "@/lib/plan-label";
 import { planChanges } from "@/lib/plan-inputs";
 import { createPlan } from "../../actions";
 import { approvePlanNow, discardPlan, authorizeRun, decidePlan, redoTask, revisePlan, submitPlan, updateTask } from "./actions";
@@ -127,7 +129,7 @@ export default async function PlanPage({ params, searchParams }: {
     <main>
       <p className="crumbs"><Link href="/projects">{P.projects}</Link> / <Link href={`/projects/${projectId}`}>{(plan.projects as { name: string }).name}</Link> /</p>
       <div className="row spread">
-        <h1>{P.planV(plan.version)}</h1>
+        <h1>{P.planV(planName(plan).slice(1))}</h1>
         {canApproveNow && <a className="btn btn-go" href="#approve-now" data-testid="approve-jump">{P.approveThis}</a>}
         <span className={`pill pill-${plan.status} big`}>{planState(plan.status)}</span>
       </div>
@@ -136,7 +138,7 @@ export default async function PlanPage({ params, searchParams }: {
         <div className={`banner ${outdated ? "banner-error" : "banner-warn"}`} data-testid="plan-in-use">
           {outdated
             ? <><strong>{P.outOfDate}</strong> {emph(P.outOfDateText(inUse.version), (x, i) => <Link key={i} href={`/projects/${projectId}/plans/${inUse.id}`}>{x}</Link>)}</>
-            : <>{emph(P.inUseIs(inUse.version, plan.version), (x, i) => <Link key={i} href={`/projects/${projectId}/plans/${inUse.id}`}>{x}</Link>)}</>}
+            : <>{emph(P.inUseIs(inUse.version, planName(plan).slice(1)), (x, i) => <Link key={i} href={`/projects/${projectId}/plans/${inUse.id}`}>{x}</Link>)}</>}
           {(canEdit || canDecide) && outdated && <form action={discardPlan.bind(null, projectId, planId)} style={{ display: "inline", marginLeft: 12 }}><SubmitButton variant="secondary" pendingText={P.archiving}>{P.archiveDraft}</SubmitButton></form>}
         </div>
       )}
@@ -149,6 +151,7 @@ export default async function PlanPage({ params, searchParams }: {
         <span title={`${gen.model ?? P.unknownModel}, ${gen.prompt_version ?? ""}, ${P.attempts(gen.attempts ?? 1)}`}>{P.madeBy}</span>
         {plan.revised_from_id && <>{P.revisedFrom}</>}
       </p>
+      {(gen as { addendum?: AddendumInfo }).addendum && <PlanAddendum a={(gen as { addendum: AddendumInfo }).addendum} P={P} stepHref={(k) => `#key-${k}`} />}
       {inputs.length > 0 && (
         <p className="small" data-testid="built-from">{P.builtOn} {inputs.filter((x) => x.kind !== "register_item").map((x) => <span key={x.id}><strong>{x.id}</strong> {x.label}; </span>)}
           {inputs.some((x) => x.kind === "register_item") && <>{P.register(inputs.filter((x) => x.kind === "register_item").length)}</>}
@@ -314,6 +317,7 @@ export default async function PlanPage({ params, searchParams }: {
             const policy = (t.approval_policy ?? {}) as { required?: boolean; reason?: string | null };
             return (
               <li key={t.id} id={`task-${t.id}`} className="task card" data-key={t.key} data-after={deps.join(",")}>
+                <span id={`key-${t.key}`} />
                 <div className="row spread">
                   <h3><span className="muted">{i + 1}.</span> {t.title}</h3>
                   <div className="row tight">

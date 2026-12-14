@@ -6,7 +6,9 @@ import { requireUser } from "@/lib/auth";
 import { getLocale } from "@/lib/i18n";
 import { localeTag } from "@/lib/plan-card-words";
 import { statusWords } from "@/lib/status-words";
-import { designStatus, type StatusTask, type HoldKind, type StepLine } from "@/lib/design-status";
+import { type HoldKind, type StepLine } from "@/lib/design-status";
+import { loadDesignStatus } from "@/lib/design-status-load";
+import { planName } from "@/lib/plan-label";
 
 const LINK: Record<string, (p: string) => string> = {
   runs: (p) => `/projects/${p}/runs`, questions: (p) => `/projects/${p}/questions`, todo: (p) => `/projects/${p}/todo`,
@@ -27,42 +29,8 @@ export default async function StatusPage({ params, searchParams }: {
   const { projectId } = await params;
   const { error, notice } = await searchParams;
   const { supabase } = await requireUser();
-  const [{ data: project }, { data: plan }] = await Promise.all([
-    supabase.from("projects").select("name, stage_gates").eq("id", projectId).maybeSingle(),
-    supabase.from("plans").select("id, version").eq("project_id", projectId).eq("status", "approved").maybeSingle(),
-  ]);
+  const { project, plan, S } = await loadDesignStatus(supabase, projectId, T);
   if (!project) notFound();
-
-  const planId = plan?.id ?? "00000000-0000-0000-0000-000000000000";
-  const [{ data: tasks }, { data: files }, { data: questions }, { data: run }, { data: workers }, { data: stages }] = await Promise.all([
-    supabase.from("tasks").select("id, key, title, discipline, board, status, position, stage, risk_level, blocker_reason, deferred_at, skipped_at, redo_pending")
-      .eq("plan_id", planId),
-    supabase.from("owner_file_tasks").select("id, title, task_id").eq("project_id", projectId).eq("status", "open").order("created_at"),
-    supabase.from("project_questions").select("id, question").eq("project_id", projectId).eq("status", "open").order("created_at"),
-    supabase.from("runs").select("status, stop_reason, allowed_risk_levels, authorized_task_ids").eq("plan_id", planId)
-      .order("created_at", { ascending: false }).limit(1).maybeSingle(),
-    supabase.from("workers").select("disciplines, last_seen_at").gte("last_seen_at", new Date(Date.now() - 60_000).toISOString()),
-    supabase.rpc("stage_status", { p_project: projectId }),
-  ]);
-  const ids = (tasks ?? []).map((t) => t.id);
-  const [{ data: deps }, { data: approvals }] = ids.length ? await Promise.all([
-    supabase.from("task_dependencies").select("task_id, depends_on_task_id").in("task_id", ids),
-    supabase.from("approvals").select("task_id, reason, built_ahead").in("task_id", ids).eq("status", "pending"),
-  ]) : [{ data: [] }, { data: [] }];
-  const stageRows = (stages ?? []) as { stage: string; unlocked: boolean; blockers: { text: string }[] }[];
-
-  const S = designStatus({
-    hasPlan: !!plan,
-    tasks: (tasks ?? []) as StatusTask[],
-    deps: deps ?? [],
-    approvals: approvals ?? [],
-    files: files ?? [],
-    questions: questions ?? [],
-    run: run ?? null,
-    online: new Set((workers ?? []).flatMap((w) => (w.disciplines ?? []) as string[])),
-    gates: { enabled: !!project.stage_gates, unlocked: new Set(stageRows.filter((r) => r.unlocked).map((r) => r.stage)),
-             blockers: new Map(stageRows.map((r) => [r.stage, (r.blockers ?? []).map((b) => b.text)])) },
-  }, T);
   const today = new Date().toLocaleDateString(localeTag(locale), { year: "numeric", month: "long", day: "numeric" });
   const kinds = (Object.keys(T.kinds) as HoldKind[]).filter((k) => S.holdups.some((h) => h.kind === k));
   const cell = (xs: StepLine[]) => xs.length ? (
@@ -75,7 +43,7 @@ export default async function StatusPage({ params, searchParams }: {
       <div className="todo-head">
         <div>
           <h1>{T.title}</h1>
-          <p className="todo-meta" data-testid="status-meta"><strong>{project.name}</strong>{plan ? T.planV(plan.version) : null} · {today}</p>
+          <p className="todo-meta" data-testid="status-meta"><strong>{project.name}</strong>{plan ? T.planV(planName(plan)) : null} · {today}</p>
         </div>
         <PrintButton label={T.print} />
       </div>

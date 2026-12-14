@@ -7,6 +7,7 @@ import { getModel, getReadingModel } from "@/lib/model";
 import { formFile } from "@/lib/staged";
 import { markExtractionFailed, persistExtraction, prepareExtraction, reusableRequirements, storeDocument } from "@/lib/documents";
 import { loadPlanInputs, loadPreviousPlan } from "@/lib/plan-inputs";
+import { addendumSituation } from "@/lib/design-status-load";
 
 export async function uploadDocument(projectId: string, form: FormData) {
   const base = `/projects/${projectId}`, path = `${base}?tab=documents`;
@@ -66,8 +67,8 @@ const WEB_PLAN_LIMIT = Number(process.env.VX_WEB_PLAN_MAX_REQUIREMENTS ?? 80);
  * work, chosen parts. When a plan exists, the latest one is revised with what changed since it was made (much less work
  * than planning again); `mode: "fresh"` plans from scratch.
  */
-export async function createPlan(projectId: string, from?: string, mode?: "revise" | "fresh" | FormData) {
-  const path = from === "inputs" ? `/projects/${projectId}/inputs?step=5` : `/projects/${projectId}?tab=plans`;
+export async function createPlan(projectId: string, from?: string, mode?: "revise" | "fresh" | "addendum" | FormData) {
+  const path = from === "inputs" ? `/projects/${projectId}/inputs?step=5` : from === "plan" ? `/projects/${projectId}/plan?from=plan` : `/projects/${projectId}?tab=plans`;
   const { supabase } = await requireUser();
   const [{ data: project }, { data: reqs }, { data: caps }, loaded] = await Promise.all([
     supabase.from("projects").select("name, description, supervision_mode").eq("id", projectId).single(),
@@ -83,19 +84,26 @@ export async function createPlan(projectId: string, from?: string, mode?: "revis
     capabilities: (caps ?? []).map((c) => ({ toolName: c.tool_name, operation: c.operation, status: c.status })),
     supervision_mode: project?.supervision_mode ?? "guided",
   };
-  const previous = mode === "fresh" ? null : await loadPreviousPlan(supabase, projectId);
+  // An addendum continues the plan in use from where the design stands: finished steps kept, every hold-up given a solution.
+  const stand = mode === "addendum" ? await addendumSituation(supabase, projectId) : null;
+  if (mode === "addendum" && !stand) fail(path, "There is no plan in use yet: approve a plan first; an addendum continues it.");
+  const previous = mode === "fresh" ? null : await loadPreviousPlan(supabase, projectId, stand?.planId);
   if (previous) {
     request.revise_from = { version: previous.version, summary: previous.summary, tasks: previous.tasks, deferred: previous.deferred, assumptions: previous.assumptions };
     request.changes = loaded.changes?.items ?? [];
     request.changed_refs = active.filter((r) => r.created_at <= previous.created_at && r.updated_at > previous.created_at).map((r) => r.ref_code);
+    if (stand) request.addendum = stand.situation;
   }
+  const addendumName = stand ? `v${stand.situation.of_version}` : "";
 
   // Large projects: a worker plans (it has no time limit); this page and the inputs page show progress.
   if (active.length > WEB_PLAN_LIMIT) {
     const { error } = await supabase.rpc("request_plan", { p_project: projectId, p_payload: request });
     if (error) fail(path, error);
     revalidatePath(path.split("?")[0]!);
-    redirect(`${path}&notice=${encodeURIComponent(previous
+    redirect(`${path}&notice=${encodeURIComponent(stand
+      ? `Writing the way forward from plan ${addendumName}: a worker is working out what is left and how each hold-up is solved. This page updates by itself and links to the addendum when it is ready (usually a few minutes).`
+      : previous
       ? `Updating plan v${previous.version} with what changed: a worker is revising it. This page updates by itself and links to the new version when it is ready (usually a few minutes).`
       : `Planning ${active.length} requirements: a worker is generating the plan. This page updates by itself and links to the plan when it is ready (usually 5 to 15 minutes).`)}`);
   }
@@ -106,7 +114,8 @@ export async function createPlan(projectId: string, from?: string, mode?: "revis
   try {
     const opts = { capabilities: request.capabilities, projectContext: request.context, inputIds: request.input_ids, mustAddress: request.must_address };
     const plan = request.revise_from
-      ? await revisePlan(request.revise_from, request.requirements, choice.model, { ...opts, changes: request.changes ?? [], changedRefs: request.changed_refs ?? [] })
+      ? await revisePlan(request.revise_from, request.requirements, choice.model, { ...opts, changes: request.changes ?? [], changedRefs: request.changed_refs ?? [],
+                                                                                      addendum: request.addendum ?? undefined })
       : await generatePlan(request.requirements, choice.model, opts);
     const payload = planPayload(plan, { model: choice.label, offline: choice.offline, supervisionMode: request.supervision_mode, inputs: request.inputs });
     const { data, error } = await supabase.rpc("create_plan_version", { p_project_id: projectId, p_payload: payload });
@@ -117,6 +126,11 @@ export async function createPlan(projectId: string, from?: string, mode?: "revis
       ? `The generated plan failed validation after ${e.attempts} attempts: ${e.problems.map((p) => p.message).join("; ")}`
       : `Plan generation failed: ${(e as Error).message}`;
     fail(path, message);
+  }
+  if (stand && from === "plan") {
+    // The way forward is read on the plan page itself: what is left, each problem with its solution, then approve.
+    const { data: made } = await supabase.from("plans").select("version, label").eq("id", planId).maybeSingle();
+    redirect(`/projects/${projectId}/plan?notice=${encodeURIComponent(`Plan v${made?.label ?? made?.version} is the way forward from plan ${addendumName}: read what is left and how each problem is solved, then approve it to carry on. Finished steps are kept.`)}`);
   }
   redirect(`/projects/${projectId}/plans/${planId}`);
 }
