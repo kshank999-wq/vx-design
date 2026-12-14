@@ -15,6 +15,8 @@ export class GatewayError extends Error {
 export class GatewayClient {
   readonly base: string;
   private readonly token: string;
+  /** Called when the gateway no longer accepts this computer's token (it was disconnected on the website). */
+  onRevoked?: () => void;
   constructor(base: string, token: string) { this.base = base; this.token = token; }
 
   private headers(extra: Record<string, string> = {}) { return { authorization: `Bearer ${this.token}`, ...extra }; }
@@ -24,6 +26,7 @@ export class GatewayClient {
     for (let i = 0; ; i++) {
       try {
         const r = await fetch(`${this.base}${path}`, init);
+        if (r.status === 401) this.onRevoked?.();
         if (r.status >= 500 && r.status !== 501 && i < tries - 1) throw new Error(`gateway ${r.status}`);
         return r;
       } catch (e) {
@@ -54,6 +57,7 @@ export class GatewayClient {
   /** One AI call, streamed: text arrives as it is written; the last line carries the result or the error. */
   async ai(body: Record<string, unknown>, onText?: (t: string) => void): Promise<{ output: unknown; assistantMessage: unknown; usage: Usage }> {
     const r = await fetch(`${this.base}/v1/ai`, { method: "POST", headers: this.headers({ "content-type": "application/json" }), body: JSON.stringify(body) });
+    if (r.status === 401) this.onRevoked?.();
     if (!r.ok || !r.body) throw new GatewayError(`AI call: ${(await r.json().catch(() => ({}))).error ?? r.status}`, r.status);
     type Last = { result?: { output: unknown; assistantMessage: unknown; usage: Usage }; error?: string; usage?: Usage | null };
     let buf = "";

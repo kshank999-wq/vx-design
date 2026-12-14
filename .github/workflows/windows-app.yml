@@ -1,0 +1,170 @@
+# Builds the VX Design Windows app and its installer, tests them the way a subscriber uses them, signs them with
+# Azure Artifact Signing (the same account and certificate as VX Drafting), and on the release branch publishes the
+# installer to vx-design.com/download, from where installed apps update themselves.
+#
+#  1. app tests on Windows
+#  2. bundle the worker (services/orchestrator, esbuild) with a pinned Node.js, build VXDesign.exe (PyInstaller), sign it
+#  3. self-test + end-to-end test of the built app against a stand-in website and service
+#  4. build the installer (Inno Setup) and sign it
+#  5. install it silently, test the installed app, update it to a "newer" copy of itself, uninstall it
+#  6. publish (release branch only): the service checks this workflow's GitHub identity; a version is published once
+name: Windows app
+
+on:
+  push:
+    branches: [claude/practical-davinci-r0wfap]
+    paths: ["desktop/**", "services/orchestrator/src/**", "packages/**", "pnpm-lock.yaml",
+            ".github/workflows/windows-app.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-app-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 75
+    permissions:
+      contents: read
+      id-token: write # signing in to Azure and publishing the release, both without stored secrets
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install the worker's libraries
+        run: pnpm install --frozen-lockfile
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: desktop/requirements-app.txt
+
+      - name: Install the app's libraries
+        working-directory: desktop
+        run: python -m pip install -r requirements-app.txt
+
+      - name: App tests on Windows
+        working-directory: desktop
+        run: python -m unittest discover -s tests -v
+
+      - name: Signing settings
+        id: signing
+        run: |
+          $s = Get-Content desktop/packaging/signing.json -Raw | ConvertFrom-Json
+          $keys = 'endpoint','account','certificate_profile','tenant_id','client_id','subscription_id'
+          $ready = -not ($keys | Where-Object { -not $s.$_ })
+          # Only the release branch: the Azure app registration trusts this repository's branch, nothing else.
+          $release = '${{ github.ref }}' -eq 'refs/heads/claude/practical-davinci-r0wfap'
+          $enabled = ($ready -and $release).ToString().ToLower()
+          "enabled=$enabled" >> $env:GITHUB_OUTPUT
+          foreach ($k in $keys) { "$k=$($s.$k)" >> $env:GITHUB_OUTPUT }
+          $v = python desktop/packaging/build.py version
+          "version=$v" >> $env:GITHUB_OUTPUT
+          Write-Host "version $v; signing: $enabled (settings filled in: $ready, release branch: $release)"
+
+      - name: Build the app
+        working-directory: desktop
+        run: python packaging/build.py app --commit ${{ github.sha }}
+
+      - name: Sign in to Azure
+        if: steps.signing.outputs.enabled == 'true'
+        uses: azure/login@v2
+        with:
+          client-id: ${{ steps.signing.outputs.client_id }}
+          tenant-id: ${{ steps.signing.outputs.tenant_id }}
+          subscription-id: ${{ steps.signing.outputs.subscription_id }}
+
+      - name: Sign the app
+        if: steps.signing.outputs.enabled == 'true'
+        uses: azure/artifact-signing-action@v2
+        with:
+          endpoint: ${{ steps.signing.outputs.endpoint }}
+          signing-account-name: ${{ steps.signing.outputs.account }}
+          certificate-profile-name: ${{ steps.signing.outputs.certificate_profile }}
+          files: ${{ github.workspace }}\desktop\dist\VXDesign\VXDesign.exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          description: VX Design
+          description-url: https://vx-design.com
+          exclude-environment-credential: true
+          exclude-azure-cli-credential: false
+
+      - name: Self-test the built app
+        working-directory: desktop
+        run: |
+          $out = "$env:RUNNER_TEMP\selftest.json"
+          $p = Start-Process dist\VXDesign\VXDesign.exe -ArgumentList '--selftest','--out',$out -Wait -PassThru
+          Get-Content $out
+          if ($p.ExitCode -ne 0) { throw "self-test failed" }
+
+      - name: End-to-end test of the built app
+        working-directory: desktop
+        run: python packaging/e2e.py -- dist\VXDesign\VXDesign.exe
+
+      - name: Build the installer
+        working-directory: desktop
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+          python packaging/build.py installer
+
+      - name: Sign the installer
+        if: steps.signing.outputs.enabled == 'true'
+        uses: azure/artifact-signing-action@v2
+        with:
+          endpoint: ${{ steps.signing.outputs.endpoint }}
+          signing-account-name: ${{ steps.signing.outputs.account }}
+          certificate-profile-name: ${{ steps.signing.outputs.certificate_profile }}
+          files: ${{ github.workspace }}\desktop\dist\VX-Design-Setup-${{ steps.signing.outputs.version }}.exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          description: VX Design Setup
+          description-url: https://vx-design.com
+          exclude-environment-credential: true
+          exclude-azure-cli-credential: false
+
+      - name: Check the signatures
+        if: steps.signing.outputs.enabled == 'true'
+        working-directory: desktop
+        run: |
+          foreach ($f in "dist\VXDesign\VXDesign.exe", "dist\VX-Design-Setup-${{ steps.signing.outputs.version }}.exe") {
+            $s = Get-AuthenticodeSignature -LiteralPath $f
+            Write-Host "$f : $($s.Status) $($s.SignerCertificate.Subject)"
+            if ($s.Status -ne 'Valid') { throw "$f is not validly signed" }
+          }
+
+      - name: Install, test, update and uninstall
+        working-directory: desktop
+        run: python packaging/install_test.py dist\VX-Design-Setup-${{ steps.signing.outputs.version }}.exe
+
+      - name: Keep the installer
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: VX-Design-Setup-${{ steps.signing.outputs.version }}
+          path: |
+            desktop/dist/VX-Design-Setup-*.exe
+            ${{ runner.temp }}/install-logs
+            ${{ runner.temp }}/selftest.json
+          retention-days: 14
+          if-no-files-found: warn
+
+      - name: Publish to vx-design.com
+        if: github.ref == 'refs/heads/claude/practical-davinci-r0wfap'
+        working-directory: desktop
+        run: python packaging/publish.py dist\VX-Design-Setup-${{ steps.signing.outputs.version }}.exe --signed ${{ steps.signing.outputs.enabled }}

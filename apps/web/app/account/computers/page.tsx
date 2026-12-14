@@ -26,7 +26,7 @@ export default async function ComputersPage({ searchParams }: { searchParams: Pr
       <p className="crumbs"><Link href="/account">Account</Link> /</p>
       <h1>Your computers</h1>
       <Banner error={error} notice={notice} />
-      <p>The VX Design app runs design steps on your own Windows computer: circuit and board work with KiCad, and the rest. Each
+      <p>The VX Design app runs design steps on your own Windows computer. Each
         computer works only on projects you created. <Link href="/download">Download the app</Link>, open it and click <strong>Connect</strong>.</p>
       <section className="card" data-testid="computers">
         <h2>Connected</h2>
@@ -38,7 +38,7 @@ export default async function ComputersPage({ searchParams }: { searchParams: Pr
                 <td>{d.name}{d.os ? <span className="muted"> · {d.os}</span> : null}</td>
                 <td>{online(d.last_seen_at) ? <strong>Online</strong> : <span className="muted">Last seen {when(d.last_seen_at)}</span>}</td>
                 <td>{d.app_version ?? "—"}</td>
-                <td>{d.capabilities && (d.capabilities as { kicad?: string }).kicad ? `KiCad ${(d.capabilities as { kicad?: string }).kicad}` : "No KiCad"}</td>
+                <td>{kicadText(d.capabilities as { kicad?: string | null; kicad_found?: string | null } | null)}</td>
                 <td>{when(d.created_at)}</td>
                 <td><form action={disconnectComputer}><input type="hidden" name="device_id" value={d.id} />
                   <SubmitButton variant="danger" pendingText="Disconnecting…">Disconnect</SubmitButton></form></td>
@@ -51,4 +51,10 @@ export default async function ComputersPage({ searchParams }: { searchParams: Pr
       )}
     </main>
   );
+}
+
+function kicadText(c: { kicad?: string | null; kicad_found?: string | null } | null): string {
+  if (c?.kicad) return `All steps (KiCad ${c.kicad})`;
+  if (c?.kicad_found) return `All but circuit and board steps (KiCad ${c.kicad_found} installed)`;
+  return "All but circuit and board steps";
 }

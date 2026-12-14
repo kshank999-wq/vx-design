@@ -1,0 +1,5 @@
+# The Windows desktop app: the tray icon, drawing the icon, and the tool that packages it. Everything else is the
+# Python standard library; the design work itself is done by the bundled worker (node.exe + worker.mjs).
+pystray>=0.19.5
+Pillow>=10.1
+pyinstaller>=6.10,<7

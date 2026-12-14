@@ -12,7 +12,7 @@ export default async function DownloadPage() {
   return (
     <main className="narrow">
       <h1>The VX Design app</h1>
-      <p>Runs your design steps on your own Windows computer: circuit and board work with KiCad, power, mechanical and the rest. It
+      <p>Runs your projects&apos; design steps on your own Windows computer: architecture, power, mechanical, documentation and the rest. It
         sits in the system tray, starts with Windows, and updates itself.</p>
       {r ? (
         <section className="card stack" data-testid="download">
@@ -29,7 +29,7 @@ export default async function DownloadPage() {
         <h2>Getting started</h2>
         <ol>
           <li>Run the installer (Windows 10 or 11, 64-bit). No administrator rights needed.</li>
-          <li>The app looks for KiCad 9. If it is missing, it offers to install it; circuit and board steps need it, the others don&apos;t.</li>
+          <li>The app looks for KiCad (version 9 or later) and offers to install it if it is missing. For now, circuit and board steps still run on VX Design&apos;s own KiCad computers; your computer takes every other step.</li>
           <li>Click <strong>Connect</strong>. Your browser opens this site: check the code matches and click Connect.</li>
           <li>That&apos;s it. While the app runs, it picks up steps from your projects. Manage it under <Link href="/account/computers">your computers</Link>.</li>
         </ol>

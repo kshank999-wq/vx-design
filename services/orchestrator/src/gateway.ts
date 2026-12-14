@@ -172,7 +172,7 @@ export class Gateway {
         .filter(([k, v]) => /^[\w.-]{1,32}$/.test(k) && typeof v === "string").slice(0, 20).map(([k, v]) => [k, (v as string).slice(0, 80)]));
       await this.db.checkin(workerId, disciplines, tools);
       // Shown on the subscriber's "Your computers" page.
-      await this.sb.from("worker_devices").update({ app_version: tools.app ?? null, capabilities: { kicad: tools.kicad ?? null, disciplines } }).eq("id", dev.id);
+      await this.sb.from("worker_devices").update({ app_version: tools.app ?? null, capabilities: { kicad: tools.kicad ?? null, kicad_found: tools.kicad_found ?? null, disciplines } }).eq("id", dev.id);
       return null;
     }
     if (method === "finishRun") throw new Forbidden("run reports are written by the service");

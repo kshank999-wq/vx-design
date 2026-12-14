@@ -20,7 +20,8 @@ const URL = process.env.SUPABASE_URL;
 const SERVICE = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const ANON = process.env.SUPABASE_ANON_KEY;
 const skip = !URL || !SERVICE || !ANON ? "SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY and SUPABASE_ANON_KEY are required" : false;
-const MAIN = join(import.meta.dirname, "../src/main.ts");
+// VX_WORKER_ENTRY: run the bundled worker the Windows app ships instead of the source.
+const MAIN = process.env.VX_WORKER_ENTRY ?? join(import.meta.dirname, "../src/main.ts");
 const admin = () => createClient(URL!, SERVICE!, { auth: { persistSession: false } });
 
 async function waitFor<T>(what: string, fn: () => Promise<T | null | undefined | false>, timeoutMs = 90_000): Promise<T> {

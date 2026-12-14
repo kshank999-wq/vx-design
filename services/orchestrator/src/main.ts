@@ -46,6 +46,9 @@ import { GatewayClient, RemoteModel, remoteDb } from "./remote.ts";
 /** A subscriber's computer: takes only its account's task steps, through the gateway. No background jobs (the service runs those). */
 async function runOnDevice(base: string, token: string): Promise<void> {
   const g = new GatewayClient(base, token);
+  // Disconnected on the website while running: say so and stop with exit code 3, which the app reads as "connect
+  // again". A step in hand is not lost: its lease runs out and it resumes on another computer.
+  g.onRevoked = () => { console.error("not connected: this computer was disconnected from its VX Design account"); process.exit(3); };
   const me = await fetch(`${base}/v1/me`, { headers: { authorization: `Bearer ${token}` } });
   if (!me.ok) { console.error(`not connected: ${(await me.json().catch(() => ({}))).error ?? me.status}`); process.exit(3); }
   const { device_id, name } = await me.json() as { device_id: string; name: string };
@@ -60,14 +63,24 @@ async function runOnDevice(base: string, token: string): Promise<void> {
     stepDelayMs: Number(env("VX_STEP_DELAY_MS", "0")),
     computeUsdPerHour: 0,          // the subscriber's own computer: no compute charge
     uncoveredGraceMs: 30_000,
-    tools: engineering ? { kicad: engineering.versions.kicad, vx_eng: engineering.versions.vx_eng } : {},
+    tools: { ...(engineering ? { kicad: engineering.versions.kicad, vx_eng: engineering.versions.vx_eng } : {}),
+             ...(process.env.VX_APP_VERSION ? { app: process.env.VX_APP_VERSION } : {}),
+             // KiCad installed on this computer (found by the app), whether or not this worker runs board steps yet.
+             ...(process.env.VX_KICAD_FOUND ? { kicad_found: process.env.VX_KICAD_FOUND } : {}) },
   }, executorsFor(engineering, []), {
     model: remote, label: "Claude (through VX Design)", offline: false,
     modelFor: (executionId, opts) => remote.with(executionId, opts ?? {}),
   });
   let stops = 0;
-  for (const sig of ["SIGINT", "SIGTERM"] as const) {
-    process.on(sig, () => { if (++stops > 1) process.exit(1); worker.shutdown("the app is closing"); });
+  const stop = (why: string) => { if (++stops > 1) process.exit(1); worker.shutdown(why); };
+  for (const sig of ["SIGINT", "SIGTERM"] as const) process.on(sig, () => stop("the app is closing"));
+  // The Windows app has no gentle signal to send: it writes "stop" (pause, quit, update) on standard input, and a closed
+  // input (the app went away) counts as stop too. The step in hand goes back to the queue and resumes elsewhere.
+  if (process.env.VX_STDIN_CONTROL === "1") {
+    let buf = "";
+    process.stdin.setEncoding("utf8");
+    process.stdin.on("data", (d: string) => { buf += d; if (/(^|\n)stop\s*$/m.test(buf)) stop("paused or closed in the app"); });
+    process.stdin.on("end", () => stop("the app went away"));
   }
   await worker.run();
 }

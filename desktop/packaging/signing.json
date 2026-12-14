@@ -1,0 +1,11 @@
+{
+  "_about": "Azure Artifact Signing for the Windows app: the same account and certificate profile as VX Drafting. None of these is a secret: the build signs in to Azure with its GitHub identity (a federated credential on the app registration for this repository's release branch), so no password is stored anywhere.",
+  "endpoint": "https://wus2.codesigning.azure.net/",
+  "account": "vcwriter",
+  "certificate_profile": "vcentertainment-public",
+  "tenant_id": "3fbac6d6-2b66-4f58-b31c-c434d2ee1a1f",
+  "client_id": "ae3c4d63-78f8-411e-b42d-87ab1a0e5b8f",
+  "subscription_id": "bd8f425f-7827-4876-80f6-8f31ffd8a4bc",
+  "also_trusted": [],
+  "_also_trusted": "Certificate names (CN) whose signed updates installed apps accept besides the current publisher. To move to a new certificate: first release a version that lists the new name here (still signed with the current profile), then switch certificate_profile."
+}
