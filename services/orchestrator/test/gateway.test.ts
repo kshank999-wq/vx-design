@@ -14,6 +14,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { OfflineModel } from "@vx/planning";
 import { Gateway, handler } from "../src/gateway.ts";
 import { GatewayClient } from "../src/remote.ts";
+import { WorkerDb } from "../src/db.ts";
 
 const URL = process.env.SUPABASE_URL;
 const SERVICE = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -89,6 +90,21 @@ test("a connected computer works on its own account's steps through the gateway,
     assert.match(got.device_token, /^vxd_[0-9a-f]{64}$/);
     assert.equal((await post("/v1/connect/poll", { device_code: start.device_code }) as { status: string }).status, "expired", "the token is handed out once");
 
+    // Releases: only the signed build may publish; the latest published one is public.
+    assert.equal((await fetch(`${base}/v1/releases`, { method: "POST", body: "{}" })).status, 401);
+    assert.equal((await fetch(`${base}/v1/releases/publish`, { method: "POST", headers: { authorization: "Bearer a.b.c" }, body: "{}" })).status, 401);
+    const v = `0.0.${Date.now() % 100000}`, bytes = new TextEncoder().encode("installer");
+    const sha = (await import("node:crypto")).createHash("sha256").update(bytes).digest("hex");
+    assert.ifError((await admin().storage.from("downloads").upload(`windows/${v}/VX-Design-Setup-${v}.exe`, bytes, { upsert: true })).error);
+    const { data: relRow, error: re } = await admin().from("app_releases").insert({ platform: "windows", version: v, file_name: `VX-Design-Setup-${v}.exe`,
+      file_path: `windows/${v}/VX-Design-Setup-${v}.exe`, sha256: sha, size_bytes: bytes.length, signed: true, published_at: new Date().toISOString() }).select("id").single();
+    assert.ifError(re);
+    const latest = await (await fetch(`${base}/v1/releases/latest`)).json() as { version: string; url: string; sha256: string };
+    assert.equal(latest.version, v);
+    assert.equal(new Uint8Array(await (await fetch(latest.url)).arrayBuffer()).length, bytes.length, "the download link works without signing in");
+    await admin().from("app_releases").delete().eq("id", relRow!.id);
+    await admin().storage.from("downloads").remove([`windows/${v}/VX-Design-Setup-${v}.exe`]);
+
     // Without a token, or with a wrong one: nothing.
     assert.equal((await fetch(`${base}/v1/me`)).status, 401);
     assert.equal((await fetch(`${base}/v1/me`, { headers: { authorization: `Bearer vxd_${"0".repeat(64)}` } })).status, 401);
@@ -140,6 +156,13 @@ test("a connected computer works on its own account's steps through the gateway,
     // Account B's run was never touched by this computer.
     const { data: bExecs } = await admin().from("executions").select("worker_id").eq("run_id", runB.runId);
     assert.ok((bExecs ?? []).every((e) => !String(e.worker_id).startsWith("device:")), "never another account's work");
+
+    // It is in the worker list, but counts as able to do the work only for its owner's runs.
+    const db = new WorkerDb(URL!, SERVICE!);
+    const { data: me } = await admin().from("workers").select("disciplines").eq("id", `device:${got.device_id}`).single();
+    assert.ok((me!.disciplines as string[]).includes("architecture"));
+    assert.ok((await db.onlineDisciplines(undefined, runA.projectId)).has("architecture"), "covers its owner's runs");
+    assert.ok(!(await db.onlineDisciplines(undefined, runB.projectId)).has("architecture"), "not another account's");
 
     // Disconnecting it in the browser: the token stops at once.
     assert.ifError((await a.user.rpc("computer_disconnect", { p_device_id: got.device_id })).error);

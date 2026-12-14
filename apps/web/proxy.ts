@@ -22,10 +22,14 @@ export async function proxy(request: NextRequest) {
   const signedIn = Boolean(data?.claims?.sub);
   const path = request.nextUrl.pathname;
   // /api/sourcing/ is called by workers with their own token (checked in the route), not by signed-in people.
-  if (!signedIn && !path.startsWith("/login") && !path.startsWith("/auth/") && !path.startsWith("/api/sourcing/")) {
+  // /download and /api/app/ are public: the desktop app's download page, update check and service address.
+  const open = path.startsWith("/login") || path.startsWith("/auth/") || path.startsWith("/api/sourcing/")
+    || path === "/download" || path.startsWith("/api/app/");
+  if (!signedIn && !open) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
-    url.search = "";
+    // Come back here after signing in (e.g. the app's Connect link).
+    url.search = path === "/connect" ? `?next=${encodeURIComponent(path + request.nextUrl.search)}` : "";
     return NextResponse.redirect(url);
   }
   return response;

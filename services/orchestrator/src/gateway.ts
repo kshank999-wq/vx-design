@@ -27,6 +27,9 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { ClaudeModel, DIGEST_MODEL, OfflineModel, usageCost, type LanguageModel } from "@vx/planning";
 import { WorkerDb } from "./db.ts";
+import { Worker } from "./worker.ts";
+import { OidcError, verifyGithubOidc } from "./github-oidc.ts";
+import { createHash } from "node:crypto";
 import { decode, encode, REMOTE_MODELS } from "./wire.ts";
 
 type Device = { id: string; owner_id: string; name: string };
@@ -68,7 +71,7 @@ const RULES: Record<string, Rule> = {
 };
 /** Calls answered here without touching anything (the service's own workers do these for everyone). */
 const NOOP: Record<string, unknown> = {
-  reapStale: 0, unreportedRuns: [], checkin: null, recordAiCall: "ok",
+  reapStale: 0, unreportedRuns: [], recordAiCall: "ok",
   claimModelCheck: null, claimConceptRound: null, claimRfqPacket: null, claimPriorWorkRegister: null, claimPlanRequest: null,
   claimFluxAudit: null, claimOcrJob: null, claimOptimization: null, claimImportConversion: null,
   nextFilesToScan: [], staleStagedUploads: [],
@@ -162,6 +165,16 @@ export class Gateway {
       if (error) throw new Error(error.message);
       return (data as { id: string | null } | null)?.id ? data : null;
     }
+    if (method === "checkin") {
+      // The computer's own entry in the worker list: what it can do (counted only for its owner's runs) and its tools.
+      const disciplines = (Array.isArray(args[1]) ? args[1] : []).filter((d): d is string => typeof d === "string" && /^[a-z_]{1,32}$/.test(d)).slice(0, 32);
+      const tools = Object.fromEntries(Object.entries((args[2] && typeof args[2] === "object" ? args[2] : {}) as Record<string, unknown>)
+        .filter(([k, v]) => /^[\w.-]{1,32}$/.test(k) && typeof v === "string").slice(0, 20).map(([k, v]) => [k, (v as string).slice(0, 80)]));
+      await this.db.checkin(workerId, disciplines, tools);
+      // Shown on the subscriber's "Your computers" page.
+      await this.sb.from("worker_devices").update({ app_version: tools.app ?? null, capabilities: { kicad: tools.kicad ?? null, disciplines } }).eq("id", dev.id);
+      return null;
+    }
     if (method === "finishRun") throw new Forbidden("run reports are written by the service");
     const rule = RULES[method];
     if (!rule || typeof (this.db as unknown as Record<string, unknown>)[method] !== "function") throw new Forbidden(`not allowed: ${method}`);
@@ -231,6 +244,57 @@ function send(res: ServerResponse, status: number, v: unknown) {
   res.end(encode(v));
 }
 
+const VERSION_RE = /^\d+\.\d+\.\d+$/;
+interface Release { id: string; platform: string; version: string; file_name: string; file_path: string; sha256: string; size_bytes: number;
+  signed: boolean; notes: string | null; published_at: string | null }
+
+/** Releases of the desktop app: registered, uploaded and published by the signed build; read by anyone. */
+async function releases(g: Gateway, req: IncomingMessage, res: ServerResponse, url: URL): Promise<void> {
+  const rel = g.sb.from("app_releases");
+  if (req.method === "GET" && url.pathname === "/v1/releases/latest") {
+    const { data } = await rel.select("*").eq("platform", url.searchParams.get("platform") ?? "windows").not("published_at", "is", null)
+      .order("published_at", { ascending: false }).limit(1).maybeSingle();
+    if (!data) return send(res, 404, { error: "no release published yet" });
+    const r = data as Release;
+    return send(res, 200, { version: r.version, file_name: r.file_name, sha256: r.sha256, size_bytes: r.size_bytes, signed: r.signed,
+      notes: r.notes, published_at: r.published_at, url: g.sb.storage.from("downloads").getPublicUrl(r.file_path).data.publicUrl });
+  }
+  if (req.method !== "POST") return send(res, 404, { error: "not found" });
+  const claims = await verifyGithubOidc(req.headers.authorization);
+  const b = JSON.parse((await body(req, 64 * 1024)).toString() || "{}");
+  if (url.pathname === "/v1/releases") {
+    // Register (or re-register an unpublished) version, and hand back a one-time upload link for its file.
+    if (!VERSION_RE.test(String(b.version)) || !/^[A-Za-z0-9._-]{1,120}$/.test(String(b.file_name)) || !/^[0-9a-f]{64}$/.test(String(b.sha256))
+        || !(Number(b.size_bytes) > 0)) return send(res, 400, { error: "version, file_name, sha256 and size_bytes are required" });
+    const { data: old } = await rel.select("*").eq("platform", "windows").eq("version", b.version).maybeSingle();
+    if ((old as Release | null)?.published_at) return send(res, 409, { error: `version ${b.version} is already published` });
+    const file_path = `windows/${b.version}/${b.file_name}`;
+    const row = { platform: "windows", version: b.version, file_name: b.file_name, file_path, sha256: b.sha256, size_bytes: Number(b.size_bytes),
+      signed: !!b.signed, notes: typeof b.notes === "string" ? b.notes.slice(0, 4000) : null, commit_sha: claims.sha };
+    const { data, error } = old ? await rel.update(row).eq("id", (old as Release).id).select("id").single() : await rel.insert(row).select("id").single();
+    if (error) throw new Error(error.message);
+    const up = await g.sb.storage.from("downloads").createSignedUploadUrl(file_path, { upsert: true });
+    if (up.error) throw new Error(up.error.message);
+    return send(res, 201, { release_id: (data as { id: string }).id, upload_url: up.data.signedUrl });
+  }
+  if (url.pathname === "/v1/releases/publish") {
+    const { data } = await rel.select("*").eq("id", String(b.release_id ?? "")).maybeSingle();
+    const r = data as Release | null;
+    if (!r) return send(res, 404, { error: "release not found" });
+    if (r.published_at) return send(res, 200, { version: r.version, published_at: r.published_at });
+    // The file must be in place, byte for byte what the build declared.
+    const dl = await g.sb.storage.from("downloads").download(r.file_path);
+    if (dl.error) return send(res, 409, { error: "the file has not been uploaded" });
+    const bytes = new Uint8Array(await dl.data.arrayBuffer());
+    const sha = createHash("sha256").update(bytes).digest("hex");
+    if (bytes.length !== Number(r.size_bytes) || sha !== r.sha256) return send(res, 409, { error: `uploaded file is ${bytes.length} bytes (sha256 ${sha}); expected ${r.size_bytes} (${r.sha256})` });
+    const { data: done, error } = await rel.update({ published_at: new Date().toISOString() }).eq("id", r.id).select("version, published_at").single();
+    if (error) throw new Error(error.message);
+    return send(res, 200, done);
+  }
+  return send(res, 404, { error: "not found" });
+}
+
 export function handler(g: Gateway) {
   return async (req: IncomingMessage, res: ServerResponse) => {
     const url = new URL(req.url ?? "/", "http://x");
@@ -249,6 +313,7 @@ export function handler(g: Gateway) {
         if (error) return send(res, 404, { error: error.message });
         return send(res, 200, data);
       }
+      if (url.pathname.startsWith("/v1/releases")) return await releases(g, req, res, url);
       const dev = await g.device(req);
       if (!dev) return send(res, 401, { error: "this computer is not connected (or was disconnected): connect it again from the app" });
       if (req.method === "GET" && url.pathname === "/v1/me") return send(res, 200, { device_id: dev.id, name: dev.name });
@@ -290,8 +355,8 @@ export function handler(g: Gateway) {
       }
       return send(res, 404, { error: "not found" });
     } catch (e) {
-      const forbidden = e instanceof Forbidden;
-      if (!res.headersSent) return send(res, forbidden ? 403 : 500, { error: (e as Error).message });
+      const status = e instanceof Forbidden ? 403 : e instanceof OidcError ? e.status : 500;
+      if (!res.headersSent) return send(res, status, { error: (e as Error).message });
       res.end();
     }
   };
@@ -307,4 +372,12 @@ if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).
   server.requestTimeout = 0;      // AI calls stream for up to ~20 minutes
   server.headersTimeout = 60_000;
   server.listen(port, () => console.log(`VX Design gateway listening on :${port}`));
+  // Housekeeping connected computers do not do: hand back work from computers that went quiet, and write the report
+  // of runs that have ended. It claims nothing (concurrency 0).
+  if (process.env.VX_GATEWAY_HOUSEKEEPING !== "off") {
+    const keeper = new Worker(g.db, { workerId: "gateway", concurrency: 0, leaseSeconds: 60, pollMs: 15_000, stepDelayMs: 0, computeUsdPerHour: 0 },
+      [], { model: new OfflineModel(), label: "none", offline: true });
+    void keeper.run();
+    for (const sig of ["SIGINT", "SIGTERM"] as const) process.on(sig, () => { keeper.shutdown(); server.close(); setTimeout(() => process.exit(0), 2000); });
+  }
 }

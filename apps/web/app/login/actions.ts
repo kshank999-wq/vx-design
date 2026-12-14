@@ -2,7 +2,7 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { fail } from "@/lib/auth";
+import { fail, safeNext } from "@/lib/auth";
 
 function credentials(form: FormData) {
   return { email: String(form.get("email") ?? "").trim(), password: String(form.get("password") ?? "") };
@@ -11,8 +11,9 @@ function credentials(form: FormData) {
 export async function signIn(form: FormData) {
   const supabase = await createClient();
   const { error } = await supabase.auth.signInWithPassword(credentials(form));
-  if (error) fail("/login", error);
-  redirect("/projects");
+  const next = safeNext(form.get("next"));
+  if (error) fail(next ? `/login?next=${encodeURIComponent(next)}` : "/login", error);
+  redirect(next ?? "/projects");
 }
 
 export async function signUp(form: FormData) {

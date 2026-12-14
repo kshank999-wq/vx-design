@@ -136,7 +136,7 @@ export class Worker {
       if (run.status === "running" && (p.claimable > 0 || p.in_flight > 0)) {
         // Claimable work that no online worker can execute (e.g. schematic without a KiCad worker):
         // after a grace period, end the run so its report is waiting instead of hanging forever.
-        const online = await this.db.onlineDisciplines();
+        const online = await this.db.onlineDisciplines(undefined, run.project_id);
         waitingFor = p.in_flight === 0 ? p.claimable_disciplines.filter((d) => !online.has(d)) : [];
         if (!waitingFor.length || waitingFor.length < p.claimable_disciplines.length) { this.uncoveredSince.delete(run.id); continue; }
         const since = this.uncoveredSince.get(run.id) ?? Date.now();

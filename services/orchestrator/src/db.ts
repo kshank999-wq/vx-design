@@ -196,11 +196,26 @@ export class WorkerDb {
   }
 
   /** Disciplines offered by workers that checked in within the last `withinMs`. */
-  async onlineDisciplines(withinMs = 30_000): Promise<Set<string>> {
-    const { data, error } = await this.client.from("workers").select("disciplines")
+  /**
+   * Disciplines some online worker can do. With a project: a subscriber's connected computer ("device:<id>") only works
+   * on its owner's projects, so it counts only for those.
+   */
+  async onlineDisciplines(withinMs = 30_000, projectId?: string): Promise<Set<string>> {
+    const { data, error } = await this.client.from("workers").select("id, disciplines")
       .gte("last_seen_at", new Date(Date.now() - withinMs).toISOString());
     if (error) throw new Error(`workers: ${error.message}`);
-    return new Set((data ?? []).flatMap((w) => w.disciplines as string[]));
+    const rows = (data ?? []) as { id: string; disciplines: string[] }[];
+    const devices = rows.filter((w) => w.id.startsWith("device:"));
+    let mine = new Set<string>();
+    if (devices.length && projectId) {
+      const { data: p } = await this.client.from("projects").select("created_by").eq("id", projectId).maybeSingle();
+      if (p?.created_by) {
+        const { data: d } = await this.client.from("worker_devices").select("id").eq("owner_id", p.created_by)
+          .in("id", devices.map((w) => w.id.slice("device:".length)));
+        mine = new Set((d ?? []).map((x) => `device:${x.id}`));
+      }
+    }
+    return new Set(rows.filter((w) => !w.id.startsWith("device:") || mine.has(w.id)).flatMap((w) => w.disciplines));
   }
 
   async log(projectId: string, executionId: string, level: "debug" | "info" | "warn" | "error", message: string,
