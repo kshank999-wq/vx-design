@@ -61,9 +61,15 @@ jobs:
         env: { RG: "${{ steps.s.outputs.resource_group }}", ACR: "${{ steps.s.outputs.registry }}", LOC: "${{ steps.s.outputs.location }}" }
         run: |
           az extension add --name containerapp --upgrade --only-show-errors
-          az provider register -n Microsoft.App --wait --only-show-errors
-          az provider register -n Microsoft.OperationalInsights --wait --only-show-errors
-          az provider register -n Microsoft.ContainerRegistry --wait --only-show-errors
+          # Registering a provider needs subscription-wide rights; the deploy has the resource group only, so a
+          # provider must already be registered (Subscriptions > Resource providers, once by hand).
+          for p in Microsoft.App Microsoft.OperationalInsights Microsoft.ContainerRegistry; do
+            state=$(az provider show -n "$p" --query registrationState -o tsv 2>/dev/null || true)
+            if [ "$state" != "Registered" ]; then
+              az provider register -n "$p" --wait --only-show-errors || {
+                echo "::error::Register $p in the Azure portal: Subscriptions > your subscription > Resource providers > $p > Register"; exit 1; }
+            fi
+          done
           az acr show -n "$ACR" -g "$RG" -o none 2>/dev/null || az acr create -n "$ACR" -g "$RG" -l "$LOC" --sku Basic --admin-enabled true -o none
           az acr login -n "$ACR"
 
