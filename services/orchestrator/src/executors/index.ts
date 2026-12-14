@@ -38,9 +38,11 @@ export function executorsFor(engineering: EngineeringTools | null, sourcing: Sou
     briefExecutor,
     powerExecutor,
     verificationExecutor,
-    manufacturingDocExecutor,
-    rfqExecutor,
-    ...(engineering ? [schematicExecutor(engineering), simulationExecutor(engineering), pcbExecutor(engineering), fabExecutor(engineering), enclosureExecutor(engineering)] : []),
+    // Manufacturing steps go only to a worker with the circuit and board tools: claiming is by discipline, so a worker
+    // without them could otherwise take a fab-package step it cannot do. That worker writes the documents and quote
+    // requests too.
+    ...(engineering ? [manufacturingDocExecutor, rfqExecutor, schematicExecutor(engineering), simulationExecutor(engineering), pcbExecutor(engineering),
+                       fabExecutor(engineering), enclosureExecutor(engineering)] : []),
     // Only a worker with at least one configured distributor (or the fixture stand-in) takes sourcing tasks.
     ...(sourcing.some((p) => p.configured()) ? [sourcingExecutor(sourcing.filter((p) => p.configured()))] : []),
     pendingExecutor,

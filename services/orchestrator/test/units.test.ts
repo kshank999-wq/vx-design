@@ -44,7 +44,8 @@ test("build results become actionable feedback", () => {
 test("workers without KiCad do not claim schematic or PCB layout tasks", () => {
   const plain = new Set(executorsFor(null).flatMap((e) => e.disciplines));
   assert.ok(!plain.has("schematic") && !plain.has("pcb_layout") && !plain.has("manufacturing") && !plain.has("enclosure"));
-  assert.ok(plain.has("architecture") && plain.has("simulation"));
+  assert.ok(plain.has("architecture") && plain.has("power") && plain.has("verification"));
+  assert.ok(!plain.has("simulation"), "simulation runs ngspice in the engineering image");
   assert.ok(!plain.has("sourcing"), "no distributor configured: sourcing is left for a worker that has one");
   const withKeys = new Set(executorsFor(null, sourcingProvidersFromEnv({ MOUSER_API_KEY: "k" })).flatMap((e) => e.disciplines));
   assert.ok(withKeys.has("sourcing"));
