@@ -229,6 +229,8 @@ export interface RunExecutionDeps {
   model: LanguageModel;
   modelLabel: string;
   offline: boolean;
+  /** A model for this execution (the desktop app's: its AI calls are made and recorded by the gateway per task). */
+  modelFor?: (executionId: string, opts?: { model?: string; effort?: string; maxTokens?: number }) => LanguageModel;
   opts: ExecutionOptions;
   /** Called with the live handle so the worker can ask it to yield on shutdown. */
   onStart?(handle: ExecutionHandle): void;
@@ -238,6 +240,10 @@ export interface RunExecutionDeps {
 export async function runExecution(exec: ExecutionRow, deps: RunExecutionDeps): Promise<string> {
   const { db, opts } = deps;
   const handle = new ExecutionHandle(db, exec, opts);
+  const mainModel = deps.modelFor ? deps.modelFor(exec.id) : deps.model;
+  const smallModel = () => deps.offline ? deps.model
+    : deps.modelFor ? deps.modelFor(exec.id, { model: DIGEST_MODEL, effort: "low", maxTokens: 4000 })
+    : new ClaudeModel({ model: DIGEST_MODEL, effort: "low", maxTokens: 4000 });
   deps.onStart?.(handle);
   handle.start();
   try {
@@ -262,7 +268,7 @@ export async function runExecution(exec: ExecutionRow, deps: RunExecutionDeps): 
         const freeze = await db.currentFreeze(task.project_id);
         if (!freeze?.image_path || await db.lookDescription(freeze.id)) return null;
         const project = await db.project(task.project_id);
-        const model = deps.offline ? deps.model : new ClaudeModel({ model: DIGEST_MODEL, effort: "low", maxTokens: 4000 });
+        const model = smallModel();
         const r = await describeLook({ project: project.name, name: freeze.name, note: freeze.note, cmf: freeze.cmf,
           image: { bytes: await db.downloadBytes(freeze.image_path), mime: freeze.mime_type ?? "image/png" } }, model);
         await handle.chargeModelUsage([r.usage], "design_look");
@@ -275,7 +281,7 @@ export async function runExecution(exec: ExecutionRow, deps: RunExecutionDeps): 
     }
 
     const ctx: ExecutorContext = {
-      exec, task, run, db, model: deps.model, modelLabel: deps.modelLabel, offline: deps.offline,
+      exec, task, run, db, model: mainModel, modelLabel: deps.modelLabel, offline: deps.offline,
       step: (name, fn) => handle.step(name, fn),
       log: (m, d, l) => handle.log(m, d, l),
       chargeModelUsage: (u, p) => handle.chargeModelUsage(u, p),
@@ -298,7 +304,7 @@ export async function runExecution(exec: ExecutionRow, deps: RunExecutionDeps): 
     try {
       digest = await handle.step("digest", async () => {
         const [project, answered] = await Promise.all([db.project(task.project_id), db.answeredQuestions(task.project_id)]);
-        const model = deps.offline ? deps.model : new ClaudeModel({ model: DIGEST_MODEL, effort: "low", maxTokens: 4000 });
+        const model = smallModel();
         // The owner's inputs come with the project, so file requests never ask for a file already given.
         const r = await digestTask({ project: `${project.name}\n\n${(project.description ?? "").slice(0, 20000)}`, task: { title: task.title, discipline: task.discipline, description: task.description },
           summary: result.summary, checks: result.validations.map((v) => ({ kind: v.kind, result: v.result, summary: v.summary })),

@@ -41,11 +41,48 @@ import { execFileSync } from "node:child_process";
 import { processVirusScans, sweepStagedUploads } from "./scan.ts";
 import { processOptimization } from "./optimize.ts";
 import { scannerFromEnv } from "@vx/security";
+import { GatewayClient, RemoteModel, remoteDb } from "./remote.ts";
+
+/** A subscriber's computer: takes only its account's task steps, through the gateway. No background jobs (the service runs those). */
+async function runOnDevice(base: string, token: string): Promise<void> {
+  const g = new GatewayClient(base, token);
+  const me = await fetch(`${base}/v1/me`, { headers: { authorization: `Bearer ${token}` } });
+  if (!me.ok) { console.error(`not connected: ${(await me.json().catch(() => ({}))).error ?? me.status}`); process.exit(3); }
+  const { device_id, name } = await me.json() as { device_id: string; name: string };
+  const engineering = await detectEngineering();
+  console.log(`connected as "${name}"; ${engineering ? `KiCad ${engineering.versions.kicad}` : "KiCad not found: circuit and board steps are left for other computers"}`);
+  const remote = new RemoteModel(g, "");
+  const worker = new Worker(remoteDb(g), {
+    workerId: `device:${device_id}`,
+    concurrency: Number(env("WORKER_CONCURRENCY", "1")),
+    leaseSeconds: Number(env("WORKER_LEASE_SECONDS", "60")),
+    pollMs: Number(env("WORKER_POLL_MS", "5000")),
+    stepDelayMs: Number(env("VX_STEP_DELAY_MS", "0")),
+    computeUsdPerHour: 0,          // the subscriber's own computer: no compute charge
+    uncoveredGraceMs: 30_000,
+    tools: engineering ? { kicad: engineering.versions.kicad, vx_eng: engineering.versions.vx_eng } : {},
+  }, executorsFor(engineering, []), {
+    model: remote, label: "Claude (through VX Design)", offline: false,
+    modelFor: (executionId, opts) => remote.with(executionId, opts ?? {}),
+  });
+  let stops = 0;
+  for (const sig of ["SIGINT", "SIGTERM"] as const) {
+    process.on(sig, () => { if (++stops > 1) process.exit(1); worker.shutdown("the app is closing"); });
+  }
+  await worker.run();
+}
 
 function env(name: string, fallback?: string): string {
   const v = process.env[name] ?? fallback;
   if (v === undefined) throw new Error(`${name} is required`);
   return v;
+}
+
+// The desktop app: no keys on this computer; everything goes through the gateway with this computer's device token.
+const gatewayUrl = process.env.VX_GATEWAY_URL, deviceToken = process.env.VX_DEVICE_TOKEN;
+if (gatewayUrl && deviceToken) {
+  await runOnDevice(gatewayUrl.replace(/\/+$/, ""), deviceToken);
+  process.exit(0);
 }
 
 const url = env("SUPABASE_URL");

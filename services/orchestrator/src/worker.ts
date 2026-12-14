@@ -5,7 +5,7 @@
  */
 import type { LanguageModel } from "@vx/planning";
 import { WorkerDb, type ExecutionRow, type RunRow } from "./db.ts";
-import { runExecution, type ExecutionHandle, type Executor } from "./execution.ts";
+import { runExecution, type ExecutionHandle, type Executor, type RunExecutionDeps } from "./execution.ts";
 import { buildRunReport } from "./report.ts";
 
 export interface WorkerConfig {
@@ -25,7 +25,7 @@ export class Worker {
   private readonly db: WorkerDb;
   private readonly cfg: WorkerConfig;
   private readonly executors: Executor[];
-  private readonly model: { model: LanguageModel; label: string; offline: boolean };
+  private readonly model: { model: LanguageModel; label: string; offline: boolean; modelFor?: RunExecutionDeps["modelFor"] };
   private readonly inflight = new Map<string, { handle?: ExecutionHandle; done: Promise<string> }>();
   private stopping = false;
   private lastCheckin = 0;
@@ -37,7 +37,8 @@ export class Worker {
   /** Background jobs outside runs (e.g. 3D model checks); at most one of each at a time. */
   private readonly jobs: { name: string; run: () => Promise<number>; busy: boolean }[] = [];
 
-  constructor(db: WorkerDb, cfg: WorkerConfig, executors: Executor[], model: { model: LanguageModel; label: string; offline: boolean }) {
+  constructor(db: WorkerDb, cfg: WorkerConfig, executors: Executor[], model: { model: LanguageModel; label: string; offline: boolean;
+    modelFor?: RunExecutionDeps["modelFor"] }) {
     this.db = db;
     this.cfg = cfg;
     this.executors = executors;
@@ -116,7 +117,7 @@ export class Worker {
     const entry: { handle?: ExecutionHandle; done: Promise<string> } = { done: Promise.resolve("") };
     entry.done = runExecution(exec, {
       db: this.db, executors: this.executors, model: this.model.model, modelLabel: this.model.label,
-      offline: this.model.offline,
+      offline: this.model.offline, modelFor: this.model.modelFor,
       opts: { workerId: this.cfg.workerId, stepDelayMs: this.cfg.stepDelayMs, computeUsdPerHour: this.cfg.computeUsdPerHour },
       onStart: (h) => { entry.handle = h; if (this.stopping) h.requestYield("worker shutting down"); },
     }).finally(() => {
