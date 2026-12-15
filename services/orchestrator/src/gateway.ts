@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 /**
  * VX Design gateway: the only door a subscriber's computer (the VX Design desktop app) has into the service.
  *
@@ -9,9 +8,9 @@
  * what a subscriber sees on their usage page is exactly what was spent. Long calls (a circuit design can take 15
  * minutes) are streamed, so nothing in between cuts them off.
  *
- *   SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... ANTHROPIC_API_KEY=... node services/orchestrator/src/gateway.ts
- *
- * Environment: PORT (default 8080); VX_LLM=offline for the offline stand-in (tests).
+ * It is written against the web's Request/Response, so the same code runs as the website's /api/gateway routes on
+ * Vercel and as a plain Node server (gateway-server.ts: local tests). Files never pass through it: it checks the path
+ * and hands back a short-lived signed link for the storage bucket (Vercel caps request bodies at 4.5 MB).
  *
  * Routes (JSON unless said):
  *   GET  /health
@@ -20,14 +19,13 @@
  *   GET  /v1/me              (token)                                        -> {device_id, name, owner}
  *   POST /v1/call            (token) {method, args}                         -> {result} | {error}
  *   POST /v1/ai              (token) {execution_id, model?, effort?, max_tokens?, request}  -> NDJSON: {text}* then {result} | {error}
- *   PUT  /v1/files/<path>    (token) raw bytes; GET /v1/files/<path> (token) raw bytes
+ *   POST /v1/files/link      (token) {path, mode: "upload"|"download"}    -> {url} (PUT the bytes to it, or GET them)
+ *   GET  /v1/releases/latest; POST /v1/releases, /v1/releases/publish (the signed build's GitHub identity)
  */
-import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
-import { ClaudeModel, DIGEST_MODEL, OfflineModel, usageCost, type LanguageModel } from "@vx/planning";
-import { WorkerDb } from "./db.ts";
-import { Worker } from "./worker.ts";
+import { ClaudeModel, DIGEST_MODEL, usageCost, type LanguageModel } from "@vx/planning";
+import { BUCKET, WorkerDb } from "./db.ts";
 import { OidcError, verifyGithubOidc } from "./github-oidc.ts";
 import { createHash } from "node:crypto";
 import { decode, encode, REMOTE_MODELS } from "./wire.ts";
@@ -90,8 +88,8 @@ export class Gateway {
     this.model = model ?? ((name, effort, maxTokens) => new ClaudeModel({ model: name, effort: effort as never, maxTokens }));
   }
 
-  async device(req: IncomingMessage): Promise<Device | null> {
-    const m = /^Bearer (vxd_[0-9a-f]{64})$/.exec(req.headers.authorization ?? "");
+  async device(req: Request): Promise<Device | null> {
+    const m = /^Bearer (vxd_[0-9a-f]{64})$/.exec(req.headers.get("authorization") ?? "");
     if (!m) return null;
     const { data } = await this.sb.rpc("worker_device_by_token", { p_token: m[1] });
     const d = data as Device | null;
@@ -216,7 +214,8 @@ export class Gateway {
     try {
       const r = await model.generate(req);
       await record(r.usage, false);
-      return { ...r, recorded: true };
+      // The budget state travels with the reply: on Vercel the next call may reach another copy of the gateway.
+      return { ...r, recorded: true, spend: this.spendStatus(exec.id) };
     } catch (e) {
       const u = (e as { usage?: Parameters<typeof usageCost>[0] }).usage;
       if (u) await record(u, true);
@@ -229,45 +228,50 @@ export class Gateway {
 
 export class Forbidden extends Error {}
 
-async function body(req: IncomingMessage, limit = 50 * 1024 * 1024): Promise<Buffer> {
-  const chunks: Buffer[] = [];
-  let n = 0;
-  for await (const c of req) {
-    n += (c as Buffer).length;
-    if (n > limit) throw new Forbidden("too large");
-    chunks.push(c as Buffer);
-  }
-  return Buffer.concat(chunks);
+class TooLarge extends Error {}
+
+async function bodyBytes(req: Request, limit: number): Promise<Uint8Array> {
+  if (Number(req.headers.get("content-length") ?? 0) > limit) throw new TooLarge("too large");
+  const b = new Uint8Array(await req.arrayBuffer());
+  if (b.length > limit) throw new TooLarge("too large");
+  return b;
 }
-function send(res: ServerResponse, status: number, v: unknown) {
-  res.writeHead(status, { "content-type": "application/json" });
-  res.end(encode(v));
+const text = async (req: Request, limit = 64 * 1024) => new TextDecoder().decode(await bodyBytes(req, limit));
+const json = async (req: Request, limit = 64 * 1024) => JSON.parse((await text(req, limit)) || "{}");
+function send(status: number, v: unknown): Response {
+  return new Response(encode(v), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 }
 
 const VERSION_RE = /^\d+\.\d+\.\d+$/;
 interface Release { id: string; platform: string; version: string; file_name: string; file_path: string; sha256: string; size_bytes: number;
   signed: boolean; notes: string | null; published_at: string | null }
 
+/** The newest published release for a platform, as the website and the app show it (null if none). */
+export async function latestRelease(g: Gateway, platform = "windows") {
+  const { data } = await g.sb.from("app_releases").select("*").eq("platform", platform).not("published_at", "is", null)
+    .order("published_at", { ascending: false }).limit(1).maybeSingle();
+  if (!data) return null;
+  const r = data as Release;
+  return { version: r.version, file_name: r.file_name, sha256: r.sha256, size_bytes: r.size_bytes, signed: r.signed,
+    notes: r.notes, published_at: r.published_at as string, url: g.sb.storage.from("downloads").getPublicUrl(r.file_path).data.publicUrl };
+}
+
 /** Releases of the desktop app: registered, uploaded and published by the signed build; read by anyone. */
-async function releases(g: Gateway, req: IncomingMessage, res: ServerResponse, url: URL): Promise<void> {
+async function releases(g: Gateway, req: Request, path: string, url: URL): Promise<Response> {
   const rel = g.sb.from("app_releases");
-  if (req.method === "GET" && url.pathname === "/v1/releases/latest") {
-    const { data } = await rel.select("*").eq("platform", url.searchParams.get("platform") ?? "windows").not("published_at", "is", null)
-      .order("published_at", { ascending: false }).limit(1).maybeSingle();
-    if (!data) return send(res, 404, { error: "no release published yet" });
-    const r = data as Release;
-    return send(res, 200, { version: r.version, file_name: r.file_name, sha256: r.sha256, size_bytes: r.size_bytes, signed: r.signed,
-      notes: r.notes, published_at: r.published_at, url: g.sb.storage.from("downloads").getPublicUrl(r.file_path).data.publicUrl });
+  if (req.method === "GET" && path === "/v1/releases/latest") {
+    const r = await latestRelease(g, url.searchParams.get("platform") ?? "windows");
+    return r ? send(200, r) : send(404, { error: "no release published yet" });
   }
-  if (req.method !== "POST") return send(res, 404, { error: "not found" });
-  const claims = await verifyGithubOidc(req.headers.authorization);
-  const b = JSON.parse((await body(req, 64 * 1024)).toString() || "{}");
-  if (url.pathname === "/v1/releases") {
+  if (req.method !== "POST") return send(404, { error: "not found" });
+  const claims = await verifyGithubOidc(req.headers.get("authorization") ?? undefined);
+  const b = await json(req);
+  if (path === "/v1/releases") {
     // Register (or re-register an unpublished) version, and hand back a one-time upload link for its file.
     if (!VERSION_RE.test(String(b.version)) || !/^[A-Za-z0-9._-]{1,120}$/.test(String(b.file_name)) || !/^[0-9a-f]{64}$/.test(String(b.sha256))
-        || !(Number(b.size_bytes) > 0)) return send(res, 400, { error: "version, file_name, sha256 and size_bytes are required" });
+        || !(Number(b.size_bytes) > 0)) return send(400, { error: "version, file_name, sha256 and size_bytes are required" });
     const { data: old } = await rel.select("*").eq("platform", "windows").eq("version", b.version).maybeSingle();
-    if ((old as Release | null)?.published_at) return send(res, 409, { error: `version ${b.version} is already published` });
+    if ((old as Release | null)?.published_at) return send(409, { error: `version ${b.version} is already published` });
     const file_path = `windows/${b.version}/${b.file_name}`;
     const row = { platform: "windows", version: b.version, file_name: b.file_name, file_path, sha256: b.sha256, size_bytes: Number(b.size_bytes),
       signed: !!b.signed, notes: typeof b.notes === "string" ? b.notes.slice(0, 4000) : null, commit_sha: claims.sha };
@@ -275,109 +279,96 @@ async function releases(g: Gateway, req: IncomingMessage, res: ServerResponse, u
     if (error) throw new Error(error.message);
     const up = await g.sb.storage.from("downloads").createSignedUploadUrl(file_path, { upsert: true });
     if (up.error) throw new Error(up.error.message);
-    return send(res, 201, { release_id: (data as { id: string }).id, upload_url: up.data.signedUrl });
+    return send(201, { release_id: (data as { id: string }).id, upload_url: up.data.signedUrl });
   }
-  if (url.pathname === "/v1/releases/publish") {
+  if (path === "/v1/releases/publish") {
     const { data } = await rel.select("*").eq("id", String(b.release_id ?? "")).maybeSingle();
     const r = data as Release | null;
-    if (!r) return send(res, 404, { error: "release not found" });
-    if (r.published_at) return send(res, 200, { version: r.version, published_at: r.published_at });
+    if (!r) return send(404, { error: "release not found" });
+    if (r.published_at) return send(200, { version: r.version, published_at: r.published_at });
     // The file must be in place, byte for byte what the build declared.
     const dl = await g.sb.storage.from("downloads").download(r.file_path);
-    if (dl.error) return send(res, 409, { error: "the file has not been uploaded" });
+    if (dl.error) return send(409, { error: "the file has not been uploaded" });
     const bytes = new Uint8Array(await dl.data.arrayBuffer());
     const sha = createHash("sha256").update(bytes).digest("hex");
-    if (bytes.length !== Number(r.size_bytes) || sha !== r.sha256) return send(res, 409, { error: `uploaded file is ${bytes.length} bytes (sha256 ${sha}); expected ${r.size_bytes} (${r.sha256})` });
+    if (bytes.length !== Number(r.size_bytes) || sha !== r.sha256) return send(409, { error: `uploaded file is ${bytes.length} bytes (sha256 ${sha}); expected ${r.size_bytes} (${r.sha256})` });
     const { data: done, error } = await rel.update({ published_at: new Date().toISOString() }).eq("id", r.id).select("version, published_at").single();
     if (error) throw new Error(error.message);
-    return send(res, 200, done);
+    return send(200, done);
   }
-  return send(res, 404, { error: "not found" });
+  return send(404, { error: "not found" });
 }
 
-export function handler(g: Gateway) {
-  return async (req: IncomingMessage, res: ServerResponse) => {
-    const url = new URL(req.url ?? "/", "http://x");
+/** The gateway as a web handler. `prefix` is where it is mounted ("/api/gateway" on the website, "" standalone). */
+export function gatewayHandler(g: Gateway, prefix = "") {
+  return async (req: Request): Promise<Response> => {
+    const url = new URL(req.url);
+    const path = url.pathname.startsWith(prefix) ? url.pathname.slice(prefix.length) || "/" : url.pathname;
     try {
-      if (req.method === "GET" && url.pathname === "/health") return send(res, 200, { ok: true });
-      if (req.method === "POST" && url.pathname === "/v1/connect/start") {
-        const b = JSON.parse((await body(req, 64 * 1024)).toString() || "{}");
+      if (req.method === "GET" && path === "/health") return send(200, { ok: true });
+      if (req.method === "POST" && path === "/v1/connect/start") {
+        const b = await json(req);
         const { data, error } = await g.sb.rpc("worker_connect_start", { p_device_name: String(b.device_name ?? ""), p_os: b.os ?? null,
           p_app_version: b.app_version ?? null, p_capabilities: b.capabilities ?? {} });
-        if (error) return send(res, 429, { error: error.message });
-        return send(res, 201, data);
+        if (error) return send(429, { error: error.message });
+        return send(201, data);
       }
-      if (req.method === "POST" && url.pathname === "/v1/connect/poll") {
-        const b = JSON.parse((await body(req, 64 * 1024)).toString() || "{}");
+      if (req.method === "POST" && path === "/v1/connect/poll") {
+        const b = await json(req);
         const { data, error } = await g.sb.rpc("worker_connect_poll", { p_device_code: String(b.device_code ?? "") });
-        if (error) return send(res, 404, { error: error.message });
-        return send(res, 200, data);
+        if (error) return send(404, { error: error.message });
+        return send(200, data);
       }
-      if (url.pathname.startsWith("/v1/releases")) return await releases(g, req, res, url);
+      if (path.startsWith("/v1/releases")) return await releases(g, req, path, url);
       const dev = await g.device(req);
-      if (!dev) return send(res, 401, { error: "this computer is not connected (or was disconnected): connect it again from the app" });
-      if (req.method === "GET" && url.pathname === "/v1/me") return send(res, 200, { device_id: dev.id, name: dev.name });
-      if (req.method === "POST" && url.pathname === "/v1/call") {
-        const b = decode<{ method: string; args: unknown[] }>((await body(req)).toString());
-        if (b.method === "recordAiCall") return send(res, 200, { result: g.spendStatus(String((b.args ?? [])[1] ?? "")) });
-        return send(res, 200, { result: await g.call(dev, String(b.method), Array.isArray(b.args) ? b.args : []) });
+      if (!dev) return send(401, { error: "this computer is not connected (or was disconnected): connect it again from the app" });
+      if (req.method === "GET" && path === "/v1/me") return send(200, { device_id: dev.id, name: dev.name });
+      if (req.method === "POST" && path === "/v1/call") {
+        const b = decode<{ method: string; args: unknown[] }>(await text(req, 4 * 1024 * 1024));
+        if (b.method === "recordAiCall") return send(200, { result: g.spendStatus(String((b.args ?? [])[1] ?? "")) });
+        return send(200, { result: await g.call(dev, String(b.method), Array.isArray(b.args) ? b.args : []) });
       }
-      if (req.method === "POST" && url.pathname === "/v1/ai") {
-        const b = JSON.parse((await body(req)).toString());
+      if (req.method === "POST" && path === "/v1/files/link") {
+        const b = await json(req);
+        const p = String(b.path ?? "");
+        await g.authorize(dev, { args: ["path"] }, [p]);
+        const store = g.sb.storage.from(BUCKET);
+        if (b.mode === "upload") {
+          const { data, error } = await store.createSignedUploadUrl(p, { upsert: true });
+          if (error) throw new Error(error.message);
+          return send(200, { url: data.signedUrl });
+        }
+        const { data, error } = await store.createSignedUrl(p, 600);
+        if (error) return send(404, { error: `download ${p}: ${error.message}` });
+        return send(200, { url: data.signedUrl });
+      }
+      if (req.method === "POST" && path === "/v1/ai") {
+        const b = await json(req, 4 * 1024 * 1024);
         const exec = await g.aiAllowed(dev, b);
-        res.writeHead(200, { "content-type": "application/x-ndjson", "cache-control": "no-store" });
-        // A line at least every 20 s, so proxies in between never see an idle connection.
-        let pending = "";
-        const flush = () => { if (pending) { res.write(JSON.stringify({ text: pending }) + "\n"); pending = ""; } };
-        const tick = setInterval(() => { flush(); res.write("{}\n"); }, 20_000);
-        try {
-          const r = await g.ai(dev, b, (t) => { pending += t; if (pending.length > 2000) flush(); }, exec);
-          flush();
-          res.end(encode({ result: r }) + "\n");
-        } catch (e) {
-          flush();
-          res.end(JSON.stringify({ error: (e as Error).message, usage: (e as { usage?: unknown }).usage ?? null }) + "\n");
-        } finally { clearInterval(tick); }
-        return;
+        const enc = new TextEncoder();
+        const stream = new ReadableStream<Uint8Array>({
+          async start(ctl) {
+            // A line at least every 20 s, so proxies in between never see an idle connection.
+            let pending = "";
+            const write = (s: string) => ctl.enqueue(enc.encode(s));
+            const flush = () => { if (pending) { write(JSON.stringify({ text: pending }) + "\n"); pending = ""; } };
+            const tick = setInterval(() => { flush(); write("{}\n"); }, 20_000);
+            try {
+              const r = await g.ai(dev, b, (t) => { pending += t; if (pending.length > 2000) flush(); }, exec);
+              flush();
+              write(encode({ result: r }) + "\n");
+            } catch (e) {
+              flush();
+              write(JSON.stringify({ error: (e as Error).message, usage: (e as { usage?: unknown }).usage ?? null }) + "\n");
+            } finally { clearInterval(tick); ctl.close(); }
+          },
+        });
+        return new Response(stream, { status: 200, headers: { "content-type": "application/x-ndjson", "cache-control": "no-store" } });
       }
-      if (url.pathname.startsWith("/v1/files/")) {
-        const path = decodeURIComponent(url.pathname.slice("/v1/files/".length));
-        await g.authorize(dev, { args: ["path"] }, [path]);
-        if (req.method === "PUT") {
-          await g.db.upload(path, new Uint8Array(await body(req, 500 * 1024 * 1024)), req.headers["content-type"] ?? "application/octet-stream");
-          return send(res, 200, { ok: true });
-        }
-        if (req.method === "GET") {
-          const bytes = await g.db.downloadBytes(path);
-          res.writeHead(200, { "content-type": "application/octet-stream", "content-length": bytes.length });
-          return res.end(Buffer.from(bytes));
-        }
-      }
-      return send(res, 404, { error: "not found" });
+      return send(404, { error: "not found" });
     } catch (e) {
-      const status = e instanceof Forbidden ? 403 : e instanceof OidcError ? e.status : 500;
-      if (!res.headersSent) return send(res, status, { error: (e as Error).message });
-      res.end();
+      const status = e instanceof Forbidden ? 403 : e instanceof TooLarge ? 413 : e instanceof OidcError ? e.status : 500;
+      return send(status, { error: (e as Error).message });
     }
   };
-}
-
-if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
-  const url = process.env.SUPABASE_URL, key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) { console.error("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required"); process.exit(2); }
-  if (process.env.VX_LLM !== "offline" && !process.env.ANTHROPIC_API_KEY) { console.error("ANTHROPIC_API_KEY is required (or VX_LLM=offline)"); process.exit(2); }
-  const g = new Gateway(url, key, process.env.VX_LLM === "offline" ? () => new OfflineModel() : undefined);
-  const port = Number(process.env.PORT ?? 8080);
-  const server = createServer(handler(g));
-  server.requestTimeout = 0;      // AI calls stream for up to ~20 minutes
-  server.headersTimeout = 60_000;
-  server.listen(port, () => console.log(`VX Design gateway listening on :${port}`));
-  // Housekeeping connected computers do not do: hand back work from computers that went quiet, and write the report
-  // of runs that have ended. It claims nothing (concurrency 0).
-  if (process.env.VX_GATEWAY_HOUSEKEEPING !== "off") {
-    const keeper = new Worker(g.db, { workerId: "gateway", concurrency: 0, leaseSeconds: 60, pollMs: 15_000, stepDelayMs: 0, computeUsdPerHour: 0 },
-      [], { model: new OfflineModel(), label: "none", offline: true });
-    void keeper.run();
-    for (const sig of ["SIGINT", "SIGTERM"] as const) process.on(sig, () => { keeper.shutdown(); server.close(); setTimeout(() => process.exit(0), 2000); });
-  }
 }

@@ -84,8 +84,8 @@ def main() -> None:
     while True:
         server = a.gateway.rstrip("/") or gateway_url(a.site)
         if server is None:
-            print("::warning::Not published: the website has no gateway address yet (set VX_GATEWAY_URL on Vercel "
-                  "once the gateway is deployed). The installer is kept with this build's artifacts.")
+            print("::warning::Not published: the website's service for the app is not set up yet (add "
+                  "SUPABASE_SERVICE_ROLE_KEY on Vercel). The installer is kept with this build's artifacts.")
             return
         if server:
             status, res = call("POST", f"{server}/v1/releases", oidc_token(), body)
@@ -100,7 +100,7 @@ def main() -> None:
                 sys.exit(f"the gateway refused the release: {status} {res}")
             note = f"the gateway answered {status} ({res})"
         else:
-            note = f"{a.site}/api/app/config does not give the gateway's address yet (VX_GATEWAY_URL on Vercel)"
+            note = f"{a.site}/api/app/config does not give the gateway's address yet"
         if time.time() > deadline:
             sys.exit(f"gave up: {note}")
         print(f"{note}; waiting for the deployment")

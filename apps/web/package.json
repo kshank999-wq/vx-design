@@ -19,6 +19,7 @@
     "@vx/flux": "workspace:*",
     "@vx/integrations": "workspace:*",
     "@vx/mech": "workspace:*",
+    "@vx/orchestrator": "workspace:*",
     "@vx/planning": "workspace:^",
     "@vx/power": "workspace:*",
     "@vx/security": "workspace:*",

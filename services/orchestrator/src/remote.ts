@@ -43,16 +43,29 @@ export class GatewayClient {
     return j.result;
   }
 
+  /** Files go straight to and from storage: the gateway checks the path and hands back a short-lived signed link. */
+  private async link(path: string, mode: "upload" | "download"): Promise<string> {
+    const r = await this.fetch("/v1/files/link", { method: "POST", headers: this.headers({ "content-type": "application/json" }), body: JSON.stringify({ path, mode }) });
+    const j = await r.json().catch(() => ({})) as { url?: string; error?: string };
+    if (!r.ok || !j.url) throw new GatewayError(`${mode} ${path}: ${j.error ?? r.status}`, r.status);
+    return j.url;
+  }
+
   async upload(path: string, bytes: Uint8Array, contentType: string): Promise<void> {
-    const r = await this.fetch(`/v1/files/${encodeURIComponent(path)}`, { method: "PUT", headers: this.headers({ "content-type": contentType }), body: bytes as BodyInit });
-    if (!r.ok) throw new GatewayError(`upload ${path}: ${(await r.json().catch(() => ({}))).error ?? r.status}`, r.status);
+    const url = await this.link(path, "upload");
+    const r = await fetch(url, { method: "PUT", headers: { "content-type": contentType, "x-upsert": "true" }, body: bytes as BodyInit });
+    if (!r.ok) throw new GatewayError(`upload ${path}: ${(await r.text().catch(() => "")).slice(0, 300) || r.status}`, r.status);
   }
 
   async download(path: string): Promise<Uint8Array> {
-    const r = await this.fetch(`/v1/files/${encodeURIComponent(path)}`, { method: "GET", headers: this.headers() });
-    if (!r.ok) throw new GatewayError(`download ${path}: ${(await r.json().catch(() => ({}))).error ?? r.status}`, r.status);
+    const url = await this.link(path, "download");
+    const r = await fetch(url);
+    if (!r.ok) throw new GatewayError(`download ${path}: ${r.status}`, r.status);
     return new Uint8Array(await r.arrayBuffer());
   }
+
+  /** The AI budget state the gateway returned with the last reply for each task ("over_budget" stops the task). */
+  readonly spend = new Map<string, "ok" | "over_budget">();
 
   /** One AI call, streamed: text arrives as it is written; the last line carries the result or the error. */
   async ai(body: Record<string, unknown>, onText?: (t: string) => void): Promise<{ output: unknown; assistantMessage: unknown; usage: Usage }> {
@@ -77,6 +90,8 @@ export class GatewayClient {
     const last = got.last;
     if (!last) throw new GatewayError("AI call: the connection ended before the reply", 502);
     if (last.error) throw new ModelOutputError(last.error, last.usage ?? undefined);
+    const spend = (last.result as { spend?: string } | undefined)?.spend;
+    if ((spend === "ok" || spend === "over_budget") && typeof body.execution_id === "string") this.spend.set(body.execution_id, spend);
     return last.result!;
   }
 }
@@ -87,6 +102,8 @@ export function remoteDb(g: GatewayClient): WorkerDb {
     upload: (path, body, type) => g.upload(path as string, body as Uint8Array, type as string),
     downloadBytes: (path) => g.download(path as string),
     downloadText: async (path) => new TextDecoder().decode(await g.download(path as string)),
+    // The gateway already recorded the call; its budget answer came back with the reply.
+    recordAiCall: async (_project, executionId) => g.spend.get(executionId as string) ?? "ok",
   };
   return new Proxy({} as WorkerDb, {
     get(_t, name) {

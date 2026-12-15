@@ -44,6 +44,9 @@ importers:
       '@vx/mech':
         specifier: workspace:*
         version: link:../../packages/mech
+      '@vx/orchestrator':
+        specifier: workspace:*
+        version: link:../../services/orchestrator
       '@vx/planning':
         specifier: workspace:^
         version: link:../../packages/planning

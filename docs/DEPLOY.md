@@ -145,28 +145,31 @@ refused. It also checks that email confirmation is required.
 Then by hand: sign up, confirm the email, create a project, upload a specification, and watch a worker pick up the run.
 With the service role key, `pnpm check:integrity` re-hashes stored files and verifies the audit chains.
 
-## 5. Gateway and the Windows app (subscribers' own computers)
+## 5. The Windows app (subscribers' own computers)
 
 The VX Design app (`desktop/`) runs design steps on a subscriber's Windows computer. It holds only that computer's
-device token; the **gateway** (`services/orchestrator/src/gateway.ts`, on Azure Container Apps) holds the database and
-AI keys, answers each computer for its owner's projects only, and makes the AI calls (billed to the account at cost).
+device token. The **gateway** (`services/orchestrator/src/gateway.ts`) runs inside the website on Vercel at
+`/api/gateway`: it holds the database and AI keys, answers each computer for its owner's projects only, and makes the AI
+calls (billed to the account at cost). Files go straight between the app and Supabase Storage through short-lived signed
+links the gateway hands out after checking the path, so Vercel's request size limit does not apply.
 
-One-time Azure setup (the same tenant, app registration and signing account as VX Drafting):
+On Vercel (Project Settings > Environment Variables, entered there only):
 
-1. App registration `ae3c4d63-78f8-411e-b42d-87ab1a0e5b8f` > Certificates & secrets > Federated credentials > Add:
-   GitHub Actions, organization `kshank999-wq`, repository `vx-design`, entity **Branch**,
-   `claude/practical-davinci-r0wfap`. This one credential lets both workflows sign in (gateway deploy and app signing).
-2. Resource group `vx-design` in West US 2; give the app registration **Contributor** on it (gateway deploy).
-3. On the signing account `vcwriter`, the app registration needs the **Artifact Signing Certificate Profile Signer**
-   role (it already has it if VX Drafting's builds sign with it).
-4. GitHub repository secrets (Settings > Secrets and variables > Actions), entered there only:
-   `GATEWAY_SUPABASE_SERVICE_ROLE_KEY` and `GATEWAY_ANTHROPIC_API_KEY`.
+- `SUPABASE_SERVICE_ROLE_KEY`, Sensitive, Production. Until it is set, `/api/app/config` answers 503 and the app and the
+  release build wait.
+- `ANTHROPIC_API_KEY` (already there for the website).
+- `VX_GATEWAY_URL` is optional: it points apps at a gateway somewhere else. Without it they use `VX_SITE_URL/api/gateway`.
 
-Then push (or run the **Gateway** workflow by hand): it builds the image, creates the container app, and prints its
-address. Set `VX_GATEWAY_URL` to that address on Vercel (not a secret) and redeploy the website. The **Windows app**
-workflow builds, tests, signs and publishes the installer; it appears on `/download`, and installed apps update
-themselves. Raise `VERSION` in `desktop/vxdesign/__init__.py` to release a new version. Until step 1 is done, Windows
-builds are unsigned, tested, kept as workflow artifacts, and not published.
+Azure is used only to sign the app (the same tenant, app registration and signing account as VX Drafting):
+
+1. App registration `ae3c4d63-78f8-411e-b42d-87ab1a0e5b8f` > Certificates & secrets > Federated credentials: GitHub
+   Actions, branch `claude/practical-davinci-r0wfap`. GitHub sends the subject with immutable IDs, so the credential's
+   subject is `repo:kshank999-wq@309465754/vx-design@1460713067:ref:refs/heads/claude/practical-davinci-r0wfap`.
+2. On the signing account `vcwriter`, the app registration has the **Artifact Signing Certificate Profile Signer** role.
+
+The **Windows app** workflow builds, tests, signs and publishes the installer; it appears on `/download`, and installed
+apps update themselves. Raise `VERSION` in `desktop/vxdesign/__init__.py` to release a new version. Unsigned builds are
+tested, kept as workflow artifacts, and not published.
 
 ## Current environment
 

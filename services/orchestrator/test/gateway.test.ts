@@ -12,7 +12,8 @@ import { createServer, type Server } from "node:http";
 import { join } from "node:path";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { OfflineModel } from "@vx/planning";
-import { Gateway, handler } from "../src/gateway.ts";
+import { Gateway, gatewayHandler } from "../src/gateway.ts";
+import { nodeHandler } from "../src/gateway-server.ts";
 import { GatewayClient } from "../src/remote.ts";
 import { WorkerDb } from "../src/db.ts";
 
@@ -71,7 +72,7 @@ async function runFor(user: SupabaseClient, label: string): Promise<{ projectId:
 
 test("a connected computer works on its own account's steps through the gateway, and nothing else", { skip, timeout: 240_000 }, async () => {
   const gw = new Gateway(URL!, SERVICE!, () => new OfflineModel());
-  const server: Server = createServer(handler(gw));
+  const server: Server = createServer(nodeHandler(gatewayHandler(gw)));
   await new Promise<void>((r) => server.listen(0, r));
   const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   let worker: ChildProcess | null = null;
