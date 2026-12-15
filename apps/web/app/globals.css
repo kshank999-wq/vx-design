@@ -930,3 +930,6 @@ main.plan-overview { max-width: 1400px; display: grid; grid-template-columns: mi
 .help-tip:hover [role="tooltip"], .help-tip:focus-within [role="tooltip"] { opacity: 1; visibility: visible; }
 @media (max-width: 640px) { .help-tip [role="tooltip"] { left: auto; right: -8px; transform: none; max-width: 240px; } }
 .lang-pick { width: auto; padding: 5px 8px; font-size: 13px; border-radius: 8px; background: var(--surface); color: var(--fg); border: 1px solid var(--line); }
+
+/* A smaller button for secondary actions in a page header (e.g. "Plan the way forward"). */
+.btn.btn-compact { padding: 4px 10px; font-size: 0.85rem; }

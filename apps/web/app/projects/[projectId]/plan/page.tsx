@@ -97,11 +97,18 @@ export default async function PlanOverviewPage({ params, searchParams }: {
         <p className="crumbs"><Link href="/projects">{P.projects}</Link> / <Link href={`/projects/${projectId}`}>{project.name}</Link> /</p>
         <div className="row spread wrap">
           <h1>{P.planV(planName(shown).slice(1))} <span className={`pill pill-${shown.status} big`}>{label(shown.status)}</span> <HelpTip topic="plan-page" /></h1>
-          {canApprove && (
-            <form action={approvePlanNow.bind(null, projectId, shown.id, true)} data-testid="approve-plan-top">
-              <SubmitButton variant="go" pendingText={P.approvingStarting}>{P.approveThis}</SubmitButton>
-            </form>
-          )}
+          <div className="row">
+            {canPlanOn && (
+              <form action={createPlan.bind(null, projectId, "plan", "addendum")} data-testid="way-forward" title={P.wayForwardWhy(planName(inUse!), nextName)}>
+                <SubmitButton variant="secondary" className="btn-compact" pendingText={P.wayForwardWorking} disabled={!!building}>{building ? P.wayForwardWorking : P.wayForward}</SubmitButton>
+              </form>
+            )}
+            {canApprove && (
+              <form action={approvePlanNow.bind(null, projectId, shown.id, true)} data-testid="approve-plan-top">
+                <SubmitButton variant="go" pendingText={P.approvingStarting}>{P.approveThis}</SubmitButton>
+              </form>
+            )}
+          </div>
         </div>
         <Banner error={error} notice={notice} />
         {pending && inUse && shown.id === pending.id && (
@@ -125,16 +132,6 @@ export default async function PlanOverviewPage({ params, searchParams }: {
             );
           })}
         </ol>
-
-        {canPlanOn && (
-          <section className="card" data-testid="way-forward">
-            <h2>{P.wayForward}</h2>
-            <p className="small">{P.wayForwardWhy(planName(inUse!), nextName)}</p>
-            <form action={createPlan.bind(null, projectId, "plan", "addendum")}>
-              <SubmitButton variant="secondary" pendingText={P.wayForwardWorking} disabled={!!building}>{building ? P.wayForwardWorking : P.wayForward}</SubmitButton>
-            </form>
-          </section>
-        )}
 
         <h2 id="archive">{P.earlier}</h2>
         <ul className="list plan-archive" data-testid="plan-archive">
