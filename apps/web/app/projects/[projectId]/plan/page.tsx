@@ -108,7 +108,7 @@ export default async function PlanOverviewPage({ params, searchParams }: {
           <p className="banner banner-warn">{P.runsOnNow(planName(inUse).slice(1), planName(shown).slice(1)).map((x, i) => (i % 2 ? <strong key={i}>{x}</strong> : x))}{" "}
             <Link href={`/projects/${projectId}/plans/${shown.id}#approve-now`}>{P.seeWhatChanges}</Link>.</p>
         )}
-        <PlanRequestStatus supabase={supabase} projectId={projectId} />
+        <PlanRequestStatus supabase={supabase} projectId={projectId} from={`/projects/${projectId}/plan`} />
         {shown.summary && <ReadMore text={shown.summary} lines={3} />}
         {addendum && <PlanAddendum a={addendum} P={P} stepHref={(k) => `#step-${k}`} />}
         <p className="small muted">{P.stepsDone(steps.length, done)}</p>

@@ -15,6 +15,8 @@ import { Banner } from "@/components/Banner";
 import { SubmitButton } from "@/components/SubmitButton";
 import { PlainSummary } from "@/components/PlainSummary";
 import { requireUser } from "@/lib/auth";
+import { ago, diagnoseRun, fleet } from "@/lib/diagnostics";
+import { stopEverything } from "@/app/projects/[projectId]/stop-actions";
 import { continueRun, continueThisRun, controlRun, decideTask, deferStep, guideStep, raiseBudget, raiseStepBudget, restartRun, retryStepAndContinue, sendRunGuidance, setAutoApprove, skipStep, undeferStep } from "./actions";
 import { DictateButton } from "@/components/VoiceTools";
 import { RunChat } from "@/components/RunChat";
@@ -75,6 +77,8 @@ export default async function RunPage({ params, searchParams }: {
     supabase.from("runs").select("id").eq("plan_id", run.plan_id).in("status", ["pending", "running", "paused"]),
     supabase.from("workers").select("id, disciplines, last_seen_at").gte("last_seen_at", new Date(Date.now() - 30_000).toISOString()),
   ]);
+  const runFleet = ["pending", "running", "paused"].includes(run.status) ? await fleet(supabase) : null;
+  const diag = runFleet ? await diagnoseRun(supabase, run, runFleet) : null;
   const taskIds = (tasks ?? []).map((t) => t.id);
   const execIds = (execs ?? []).map((e) => e.id);
   const [{ data: approvals }, { data: versions }, { data: logs }] = await Promise.all([
@@ -241,10 +245,25 @@ export default async function RunPage({ params, searchParams }: {
             <div className="live-head">
               <span className="live-beacon" aria-hidden="true" />
               <div>
-                <p className="live-title">{run.status === "paused" ? R.paused : liveExecs.length ? R.workingOn(liveExecs.length) : run.status === "pending" ? R.starting : R.between}</p>
+                <p className="live-title">{run.status === "paused" ? R.paused : liveExecs.length ? R.workingOn(liveExecs.length) : runFleet && !runFleet.online.length ? R.offlineTitle : run.status === "pending" ? R.starting : R.between}</p>
                 <p className="live-sub">{R.doneOf(done, total)}{waiting.length ? <a href="#approvals"><strong>{R.waitingOk(waiting.length)}</strong></a> : R.nothingWaiting}{R.connected(!!(workers ?? []).length)}{R.every20}</p>
               </div>
             </div>
+            {diag && runFleet && (
+              <div className="small" data-testid="run-workers">
+                <p><strong>{R.workersTitle}:</strong> {R.stepsAssigned(diag.steps.length)} · {R.ableToTake(diag.able.length)}
+                  {diag.able.length ? ` (${diag.able.map((w) => w.label).join(", ")})` : ""}.{!runFleet.online.length ? ` ${R.lastCheckIn(ago(runFleet.lastSeen))}` : ""}</p>
+                {diag.steps.length ? (
+                  <ul>{diag.steps.map((st) => <li key={st.execId}>{st.taskKey} “{st.title}”{R.onWorker(st.worker, st.heartbeatAge)}{st.stale ? R.staleNote : ""}</li>)}</ul>
+                ) : <p className="muted">{R.noneAssigned}</p>}
+                {canControl && (
+                  <div className="row">
+                    <form action={stopEverything.bind(null, projectId, `/projects/${projectId}/runs/${runId}`)}><SubmitButton variant="danger" pendingText={R.stopping}>{R.stopAll}</SubmitButton></form>
+                    <span className="muted">{R.stopAllHint}</span>
+                  </div>
+                )}
+              </div>
+            )}
             {liveExecs.length > 0 && (
               <ul className="live-tasks">{liveExecs.map((e) => { const t = taskOf.get(e.task_id); return (
                 <li key={e.id} data-testid="live-task">

@@ -36,6 +36,11 @@ export const en = {
   addendumFailed: (v: number, error: string) => `The way forward from plan v${v} could not be written: ${error}`,
   addendumReady: (as: string) => `The way forward is ready as plan v${as}:`,
   openIt: "open it",
+  offline: (ago: string) => `No worker is connected (the last one checked in ${ago}), so nothing can pick this up. Start the workers (Docker Desktop on the design computer, or the VX Design app), or cancel it.`,
+  waitingFor: (n: number) => `${n} worker${n === 1 ? "" : "s"} connected`,
+  cancel: "Cancel", canceling: "Canceling…",
+  stopAll: "■ Stop everything", stopping: "Stopping…",
+  stopAllHint: "Stop everything cancels the plan being written and every run of this project. Finished work is kept; start again from the plan page or the run page.",
 
   // Proposed plan updates
   proposals: "Proposed plan updates",
@@ -101,6 +106,11 @@ const fr: PlanCardWords = {
   addendumFailed: (v, error) => `La suite à partir du plan v${v} n'a pas pu être rédigée : ${error}`,
   addendumReady: (as) => `La suite est prête, en plan v${as} :`,
   openIt: "l'ouvrir",
+  offline: (ago) => `Aucun ordinateur de travail n'est connecté (le dernier s'est signalé il y a ${ago.replace(/ ago$/, "")}) : rien ne peut prendre ceci. Démarrez les ordinateurs de travail (Docker Desktop ou l'app VX Design), ou annulez.`,
+  waitingFor: (n) => `${n} ordinateur${n === 1 ? "" : "s"} de travail connecté${n === 1 ? "" : "s"}`,
+  cancel: "Annuler", canceling: "Annulation…",
+  stopAll: "■ Tout arrêter", stopping: "Arrêt…",
+  stopAllHint: "Tout arrêter annule le plan en cours de rédaction et toutes les exécutions du projet. Le travail fini est gardé ; relancez depuis la page du plan ou de l'exécution.",
 
   proposals: "Mises à jour du plan proposées",
   proposalsText: "Changements suggérés par l'agent de conception depuis la discussion ou en comparant le plan à vos concepts. Décidez de chacun ici ou dans la discussion : la réponse apparaît partout.",

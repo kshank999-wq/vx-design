@@ -158,7 +158,7 @@ export default async function PlanPage({ params, searchParams }: {
           {P.reuses(reuses, replaces)}<Link href={`/projects/${projectId}/inputs`}>{P.projectInputs}</Link></p>
       )}
 
-      {isLatest && <PlanRequestStatus supabase={supabase} projectId={projectId} />}
+      {isLatest && <PlanRequestStatus supabase={supabase} projectId={projectId} from={`/projects/${projectId}/plans/${planId}`} />}
       {isLatest && <PlanChangesNotice cost={planCost} changes={changes} canEdit building={!!building} action={createPlan.bind(null, projectId, "project", "revise")} fresh={createPlan.bind(null, projectId, "project", "fresh")} />}
       {rev && rev.from_version >= plan.version - 1 && (
         <p className="card small" data-testid="revision">{P.updatedFrom} <strong>{P.planv(rev.from_version)}</strong> {P.notPlannedAgain}{" "}

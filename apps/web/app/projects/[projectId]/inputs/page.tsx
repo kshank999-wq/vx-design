@@ -151,7 +151,7 @@ export default async function InputsPage({ params, searchParams }: {
       <p className="page-intro" data-testid="page-intro">{WALK_TEXT.inputsIntro}{" "}
         <Link href={`/projects/${projectId}/setup`}>{WALK_TEXT.backToSetup}</Link></p>
       <Banner error={error} notice={notice} />
-      <PlanRequestStatus supabase={supabase} projectId={projectId} />
+      <PlanRequestStatus supabase={supabase} projectId={projectId} from={`/projects/${projectId}/inputs`} />
       <div className="setup-grid">
         <nav className="card setup-rail" aria-label="Input steps" data-testid="input-steps">
           <h2 className="eyebrow">Inputs</h2>

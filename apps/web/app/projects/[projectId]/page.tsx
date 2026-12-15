@@ -121,7 +121,7 @@ export default async function ProjectPage({ params, searchParams }: {
       </div>
       <StageBar supabase={supabase} projectId={projectId} />
       <Banner error={error} notice={notice} />
-      {me?.role && me.role !== "client" && <PlanRequestStatus supabase={supabase} projectId={projectId} />}
+      {me?.role && me.role !== "client" && <PlanRequestStatus supabase={supabase} projectId={projectId} from={`/projects/${projectId}`} />}
       {setup && tab === "overview" && <Walkthrough projectId={projectId} stepDone={setup.stepDone} building={!!building} runs={(runs ?? []).length}
         plan={latestPlan ? { id: latestPlan.id, status: latestPlan.status, approved: approvedPlan?.id ?? null } : null} />}
       <PlanChangesNotice cost={planCost} changes={changes} canEdit={canEdit} building={!!building} action={createPlan.bind(null, projectId, "project", "revise")} fresh={createPlan.bind(null, projectId, "project", "fresh")} />
