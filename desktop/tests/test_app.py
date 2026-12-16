@@ -92,6 +92,16 @@ class KicadTest(Temp):
                 got = core.find_kicad()
             self.assertEqual(got and got["version"], want)
 
+    def test_check_again_marks_the_worker_for_a_restart(self):
+        ctl = core.Controller(self.paths, core.Settings(self.paths.settings))
+        with mock.patch.object(core.Worker, "running", new_callable=mock.PropertyMock, return_value=True), \
+             mock.patch.object(core, "find_kicad", return_value={"version": "10.0.8", "cli": "x"}):
+            ctl.check_kicad()
+            self.assertTrue(ctl.kicad_changed, "a newly found KiCad restarts the worker so the site sees it")
+            ctl.kicad_changed = False
+            ctl.check_kicad()
+            self.assertFalse(ctl.kicad_changed, "the same KiCad again changes nothing")
+
 
 class WorkerTest(Temp):
     def test_environment_has_no_keys_and_follows_steps(self):

@@ -725,6 +725,7 @@ class Controller:
         self.worker = Worker(paths)
         self.kicad: dict | None = None
         self.kicad_checked = False
+        self.kicad_changed = False
         self.hold = threading.Event()  # an update is waiting: hand back the work and stop
         self.quitting = threading.Event()
         self.updater = Updater(paths, lambda: self.settings.site)
@@ -769,9 +770,14 @@ class Controller:
             threading.Thread(target=self._update_loop, daemon=True, name="updates").start()
 
     def check_kicad(self) -> dict | None:
+        before = (self.kicad or {}).get("version")
         self.kicad = find_kicad()
         self.kicad_checked = True
         log(f"KiCad {self.kicad['version']} found" if self.kicad else "KiCad not found")
+        if (self.kicad or {}).get("version") != before and self.worker.running:
+            # The running worker told vx-design.com what it saw when it started; restart it (between steps) so the
+            # site learns about the KiCad that was just installed or removed.
+            self.kicad_changed = True
         self.on_change()
         return self.kicad
 
@@ -808,6 +814,11 @@ class Controller:
                 self.on_change()
             elif self.worker.running and self.worker.snapshot()["current"]:
                 backoff = 5.0  # it is doing real work again
+            elif self.worker.running and self.kicad_changed:
+                self.kicad_changed = False
+                log("restarting the worker so vx-design.com sees the KiCad change")
+                self.worker.stop()  # the next pass starts it again with the new KiCad details
+                self.on_change()
             self.quitting.wait(1.0)
 
     def _forget(self) -> None:
