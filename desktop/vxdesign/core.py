@@ -783,11 +783,13 @@ class Controller:
 
     def _supervise(self) -> None:
         """Keep the worker running while connected and not paused; restart it after a crash (waiting longer each time)."""
-        backoff = 5.0
+        backoff, began = 5.0, time.time()
         while not self.quitting.is_set():
             cfg = self.config()
             want = bool(cfg) and not self.settings.get("paused") and not self.hold.is_set()
-            if want and not self.worker.running:
+            if want and not self.worker.running and not self.kicad_checked and time.time() - began < 90:
+                pass  # the KiCad check is still running: start once it is done, so the site hears what it found
+            elif want and not self.worker.running:
                 code = self.worker.exit_code
                 if code == 3:  # the service no longer accepts this computer
                     log("vx-design.com no longer accepts this computer (it was disconnected)")

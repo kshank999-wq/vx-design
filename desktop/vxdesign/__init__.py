@@ -1,3 +1,3 @@
 """The VX Design desktop app: runs a subscriber's design steps on their own Windows computer."""
 
-VERSION = "0.1.0"
+VERSION = "0.1.1"
