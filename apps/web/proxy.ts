@@ -3,6 +3,8 @@ import { NextResponse, type NextRequest } from "next/server";
 
 /** Refreshes the Supabase session cookie and sends signed-out users to /login. */
 export async function proxy(request: NextRequest) {
+  // The page path, for the root layout (the chat panel follows the project being viewed).
+  request.headers.set("x-vx-path", request.nextUrl.pathname);
   let response = NextResponse.next({ request });
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -32,6 +34,10 @@ export async function proxy(request: NextRequest) {
     url.search = path === "/connect" ? `?next=${encodeURIComponent(path + request.nextUrl.search)}` : "";
     return NextResponse.redirect(url);
   }
+  // The chat panel on pages outside a project (Projects, Knowledge, Account...) shows the last project opened.
+  const project = /^\/projects\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(\/|$)/.exec(path)?.[1];
+  if (signedIn && project && request.cookies.get("vx-last-project")?.value !== project)
+    response.cookies.set("vx-last-project", project, { path: "/", maxAge: 365 * 86400, sameSite: "lax", httpOnly: true, secure: request.nextUrl.protocol === "https:" });
   return response;
 }
 

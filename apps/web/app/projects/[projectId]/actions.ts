@@ -1,13 +1,12 @@
 "use server";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { extractRequirements, generatePlan, planPayload, PlanValidationError, revisePlan, type PlanRequestPayload } from "@vx/planning";
+import { extractRequirements, generatePlan, planPayload, PlanValidationError, revisePlan } from "@vx/planning";
 import { fail, requireUser } from "@/lib/auth";
 import { getModel, getReadingModel } from "@/lib/model";
 import { formFile } from "@/lib/staged";
 import { markExtractionFailed, persistExtraction, prepareExtraction, reusableRequirements, storeDocument } from "@/lib/documents";
-import { loadPlanInputs, loadPreviousPlan } from "@/lib/plan-inputs";
-import { addendumSituation } from "@/lib/design-status-load";
+import { buildPlanRequest } from "@/lib/plan-request";
 
 export async function uploadDocument(projectId: string, form: FormData) {
   const base = `/projects/${projectId}`, path = `${base}?tab=documents`;
@@ -70,30 +69,9 @@ const WEB_PLAN_LIMIT = Number(process.env.VX_WEB_PLAN_MAX_REQUIREMENTS ?? 80);
 export async function createPlan(projectId: string, from?: string, mode?: "revise" | "fresh" | "addendum" | FormData) {
   const path = from === "inputs" ? `/projects/${projectId}/inputs?step=5` : from === "plan" ? `/projects/${projectId}/plan?from=plan` : `/projects/${projectId}?tab=plans`;
   const { supabase } = await requireUser();
-  const [{ data: project }, { data: reqs }, { data: caps }, loaded] = await Promise.all([
-    supabase.from("projects").select("name, description, supervision_mode").eq("id", projectId).single(),
-    supabase.from("requirements").select("ref_code, kind, priority, status, text, notes, acceptance_criteria, created_at, updated_at").eq("project_id", projectId).order("ref_code"),
-    supabase.from("tool_capabilities").select("tool_name, operation, status"),
-    loadPlanInputs(supabase, projectId),
-  ]);
-  const active = (reqs ?? []).filter((r) => r.status !== "rejected");
-  if (!active.length) fail(path, "Extract or add requirements before generating a plan.");
-  const request: PlanRequestPayload = {
-    requirements: active.map((r) => ({ refCode: r.ref_code, kind: r.kind, priority: r.priority, status: r.status, text: r.text, notes: r.notes, acceptanceCriteria: r.acceptance_criteria })),
-    context: loaded.context, input_ids: loaded.inputIds, inputs: loaded.record, must_address: loaded.mustAddress,
-    capabilities: (caps ?? []).map((c) => ({ toolName: c.tool_name, operation: c.operation, status: c.status })),
-    supervision_mode: project?.supervision_mode ?? "guided",
-  };
-  // An addendum continues the plan in use from where the design stands: finished steps kept, every hold-up given a solution.
-  const stand = mode === "addendum" ? await addendumSituation(supabase, projectId) : null;
-  if (mode === "addendum" && !stand) fail(path, "There is no plan in use yet: approve a plan first; an addendum continues it.");
-  const previous = mode === "fresh" ? null : await loadPreviousPlan(supabase, projectId, stand?.planId);
-  if (previous) {
-    request.revise_from = { version: previous.version, summary: previous.summary, tasks: previous.tasks, deferred: previous.deferred, assumptions: previous.assumptions };
-    request.changes = loaded.changes?.items ?? [];
-    request.changed_refs = active.filter((r) => r.created_at <= previous.created_at && r.updated_at > previous.created_at).map((r) => r.ref_code);
-    if (stand) request.addendum = stand.situation;
-  }
+  const built = await buildPlanRequest(supabase, projectId, mode instanceof FormData ? undefined : mode);
+  if (built.problem) fail(path, built.problem);
+  const { request, active, stand, previous } = built;
   const addendumName = stand ? `v${stand.situation.of_version}` : "";
 
   // Large projects: a worker plans (it has no time limit); this page and the inputs page show progress.

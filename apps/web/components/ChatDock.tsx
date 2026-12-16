@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import type { ProposalState } from "@/lib/plan-proposals";
 import type { Locale } from "@/lib/locale";
 import { workspaceWords } from "@/lib/workspace-words";
@@ -13,41 +13,55 @@ import { PlanChangeCard, type ChangeData } from "@/components/PlanChangeCard";
 interface Msg { id: number; author_kind: string; body: string; data?: unknown }
 
 /**
- * The design agent's chat on every project page: a button in the corner that opens a panel with the latest
- * conversation and a box to ask or comment (typed or dictated). Hidden on the pages that already show the chat
- * (the workspace and the run pages). Open or closed is remembered for the browser session.
+ * The design agent's chat, on the left of every screen: the same conversation everywhere (the project being viewed, or
+ * the last one opened when the page is outside a project), so a question can be asked, or the work steered, from any
+ * page. It can be folded to a narrow strip; that choice is remembered in this browser. Hidden on the workspace, which
+ * shows the same chat in the middle of the page.
  */
-export function ChatDock({ projectId, messages, action, proposals = {}, canDraft = false, locale = "en" }: {
-  projectId: string; messages: Msg[]; action: (form: FormData) => void | Promise<void>; proposals?: Record<string, ProposalState>; canDraft?: boolean; locale?: Locale;
+export function ChatDock({ projectId, projectName, messages, action, proposals = {}, canDraft = false, locale = "en" }: {
+  projectId: string; projectName: string; messages: Msg[]; action: (form: FormData) => void | Promise<void>;
+  proposals?: Record<string, ProposalState>; canDraft?: boolean; locale?: Locale;
 }) {
   const path = usePathname();
+  const router = useRouter();
   const W = workspaceWords(locale);
-  const [open, setOpen] = useState(false);
-  useEffect(() => { try { setOpen(sessionStorage.getItem("vx-chat-dock") === "open"); } catch { /* storage blocked */ } }, []);
-  const toggle = () => setOpen((o) => { try { sessionStorage.setItem("vx-chat-dock", o ? "closed" : "open"); } catch { /* storage blocked */ } return !o; });
-  if (/\/workspace(\/|$)/.test(path) || /\/runs\/[^/]+$/.test(path)) return null;
+  const [open, setOpen] = useState(true);
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("vx-chat-side");
+      setOpen(saved ? saved === "open" : window.innerWidth > 900);
+    } catch { /* storage blocked */ }
+  }, []);
+  // Moving to another project's page: show that project's chat (the layout around every page is not redrawn on its own).
+  const inPath = /^\/projects\/([0-9a-f-]{36})(\/|$)/.exec(path)?.[1];
+  useEffect(() => { if (inPath && inPath !== projectId) router.refresh(); }, [inPath, projectId, router]);
+  const toggle = () => setOpen((o) => { try { localStorage.setItem("vx-chat-side", o ? "closed" : "open"); } catch { /* storage blocked */ } return !o; });
+  if (/\/workspace(\/|$)/.test(path)) return null;
+  if (!open) return (
+    <aside className="chat-side folded" data-testid="chat-dock" aria-label={W.dockLabel}>
+      <button type="button" className="btn chat-side-unfold" onClick={toggle} data-testid="chat-dock-open" title={W.askAgent}>💬<span>{W.askAgent}</span></button>
+    </aside>
+  );
   return (
-    <div className={`chat-dock${open ? " open" : ""}`} data-testid="chat-dock">
-      {open && (
-        <section className="chat-dock-panel card" aria-label={W.dockLabel}>
-          <div className="row spread"><strong>{W.agent}</strong>
-            <span className="row tight"><Link className="small" href={`/projects/${projectId}/workspace`}>{W.fullChat}</Link>
-              <button type="button" className="btn btn-secondary" onClick={toggle} aria-label={W.closeChat}>✕</button></span></div>
-          <p className="small muted">{W.dockIntro}</p>
-          <ol className="chat chat-dock-log">
-            {[...messages].reverse().map((m) => (
-              <li key={m.id} className={`msg msg-${m.author_kind}`}>
-                <div className="msg-body">{m.body.replace(/^\[about question [0-9a-f-]{36}\]\s*/, "")}</div>
-                {m.author_kind === "assistant" && <div className="msg-tools"><ReadAloud text={m.body} /></div>}
-                {m.author_kind === "assistant" && !!m.data && <PlanChangeCard projectId={projectId} messageId={m.id} data={m.data as ChangeData} state={proposals[String(m.id)] ?? null} canDraft={canDraft} locale={locale} />}
-              </li>))}
-            {!messages.length && <li className="muted small">{W.noMessages}</li>}
-            <ScrollToBottom count={messages.length} />
-          </ol>
-          <ChatForm projectId={projectId} action={action} locale={locale} />
-        </section>
-      )}
-      {!open && <button type="button" className="btn chat-dock-button" onClick={toggle} data-testid="chat-dock-open">{W.askAgent}</button>}
-    </div>
+    <aside className="chat-side" data-testid="chat-dock" aria-label={W.dockLabel}>
+      <div className="row spread"><strong>{W.agent}</strong>
+        <span className="row tight"><Link className="small" href={`/projects/${projectId}/workspace`}>{W.fullChat}</Link>
+          <button type="button" className="btn btn-secondary" onClick={toggle} aria-label={W.closeChat} title={W.closeChat}>«</button></span></div>
+      <p className="small muted chat-side-project">
+        {inPath === projectId ? projectName : <Link href={`/projects/${projectId}`}>{projectName}</Link>}
+      </p>
+      <ol className="chat chat-side-log">
+        {[...messages].reverse().map((m) => (
+          <li key={m.id} className={`msg msg-${m.author_kind}`}>
+            <div className="msg-body">{m.body.replace(/^\[about question [0-9a-f-]{36}\]\s*/, "")}</div>
+            {m.author_kind === "assistant" && <div className="msg-tools"><ReadAloud text={m.body} /></div>}
+            {m.author_kind === "assistant" && !!m.data && <PlanChangeCard projectId={projectId} messageId={m.id} data={m.data as ChangeData} state={proposals[String(m.id)] ?? null} canDraft={canDraft} locale={locale} />}
+          </li>))}
+        {!messages.length && <li className="muted small">{W.noMessages}</li>}
+        <ScrollToBottom count={messages.length} />
+      </ol>
+      <p className="small muted">{W.dockIntro}</p>
+      <ChatForm projectId={projectId} action={action} locale={locale} />
+    </aside>
   );
 }

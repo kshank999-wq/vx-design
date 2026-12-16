@@ -13,6 +13,10 @@ import { chrome } from "@/lib/chrome";
 import { getLocale } from "@/lib/i18n";
 import { LocaleProvider } from "@/components/LocaleProvider";
 import { LOCALES } from "@/lib/locale";
+import { cookies, headers } from "next/headers";
+import { ChatDock } from "@/components/ChatDock";
+import { proposalStates } from "@/lib/plan-proposals";
+import { sendMessage } from "./projects/[projectId]/workspace/actions";
 
 export const metadata: Metadata = {
   title: "VX Design",
@@ -35,8 +39,22 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     ...((invites as unknown[] | null)?.length ? [{ href: "/supplier", label: t.supplierPortal }] : []),
     ...(email ? [{ href: "/account", label: t.account }] : []),
     ...(email ? [{ href: "/help", label: t.help }] : []),
+    { href: "/download", label: t.download },
     ...(admin ? [{ href: "/admin/earnings", label: t.admin }] : []),
   ];
+  // The design agent's chat, on the left of every screen: the project being viewed, else the last one opened.
+  const path = (await headers()).get("x-vx-path") ?? "";
+  const inPath = /^\/projects\/([0-9a-f-]{36})(\/|$)/.exec(path)?.[1];
+  const chatProjectId = email ? inPath ?? (await cookies()).get("vx-last-project")?.value ?? null : null;
+  const chat = chatProjectId ? await (async () => {
+    const [{ data: project }, { data: me }, { data: msgs }] = await Promise.all([
+      supabase.from("projects").select("id, name").eq("id", chatProjectId).maybeSingle(),
+      supabase.from("project_members").select("role").eq("project_id", chatProjectId).eq("user_id", data!.claims!.sub as string).maybeSingle(),
+      supabase.from("project_messages").select("id, author_kind, body, data, created_at").eq("project_id", chatProjectId).order("id", { ascending: false }).limit(30),
+    ]);
+    if (!project || !me) return null;
+    return { project, role: me.role as string, msgs: msgs ?? [], proposals: await proposalStates(supabase, chatProjectId, msgs ?? []) };
+  })().catch(() => null) : null;
   const initials = (email ?? "").split("@")[0]!.split(/[._-]+/).filter(Boolean).slice(0, 2).map((x) => x[0]!.toUpperCase()).join("") || "?";
   return (
     <html lang={LOCALES[locale].tag} suppressHydrationWarning>
@@ -61,7 +79,13 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             </>}
           </div>
         </header>
-        {children}
+        {chat ? (
+          <div className="app-shell">
+            <ChatDock locale={locale} projectId={chat.project.id} projectName={chat.project.name} messages={chat.msgs}
+              action={sendMessage.bind(null, chat.project.id, null)} proposals={chat.proposals} canDraft={chat.role === "owner" || chat.role === "engineer"} />
+            <div className="app-main">{children}</div>
+          </div>
+        ) : children}
         <Suspense fallback={null}><ScrollKeeper /></Suspense>
         </LocaleProvider>
       </body>

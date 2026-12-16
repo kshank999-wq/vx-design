@@ -1,9 +1,6 @@
 import { ProjectNav, type NavGroup } from "@/components/ProjectNav";
-import { proposalStates } from "@/lib/plan-proposals";
 import { LiveRunStrip } from "@/components/LiveRunStrip";
 import { requireUser } from "@/lib/auth";
-import { ChatDock } from "@/components/ChatDock";
-import { sendMessage } from "./workspace/actions";
 import { getLocale } from "@/lib/i18n";
 import { navWords } from "@/lib/nav-words";
 
@@ -11,12 +8,10 @@ import { navWords } from "@/lib/nav-words";
 export default async function ProjectLayout({ children, params }: { children: React.ReactNode; params: Promise<{ projectId: string }> }) {
   const { projectId } = await params;
   const { supabase, userId } = await requireUser();
-  const [{ data: project }, { data: me }, { data: msgs }] = await Promise.all([
+  const [{ data: project }, { data: me }] = await Promise.all([
     supabase.from("projects").select("name").eq("id", projectId).maybeSingle(),
     supabase.from("project_members").select("role").eq("project_id", projectId).eq("user_id", userId).maybeSingle(),
-    supabase.from("project_messages").select("id, author_kind, body, data, created_at").eq("project_id", projectId).order("id", { ascending: false }).limit(8),
   ]);
-  const proposals = await proposalStates(supabase, projectId, msgs ?? []);
   if (!project || !me || me.role === "client") return <>{children}</>;
   const b = `/projects/${projectId}`;
   const locale = await getLocale();
@@ -32,6 +27,5 @@ export default async function ProjectLayout({ children, params }: { children: Re
       { href: `${b}/releases`, label: I.releases }, { href: `${b}/production`, label: I.production }, { href: `${b}/inspection`, label: I.inspection }] },
     { label: G.prove, items: [{ href: `${b}/validation`, label: I.validation }, { href: `${b}/compliance`, label: I.compliance }, { href: `${b}/lifecycle`, label: I.lifecycle }] },
   ];
-  return <><ProjectNav base={b} name={project.name} groups={groups} locale={locale} /><LiveRunStrip projectId={projectId} />{children}
-    <ChatDock locale={locale} projectId={projectId} messages={msgs ?? []} action={sendMessage.bind(null, projectId, null)} proposals={proposals} canDraft={me.role === "owner" || me.role === "engineer"} /></>;
+  return <><ProjectNav base={b} name={project.name} groups={groups} locale={locale} /><LiveRunStrip projectId={projectId} />{children}</>;
 }

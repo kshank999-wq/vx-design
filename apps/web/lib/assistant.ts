@@ -4,6 +4,7 @@ import { ClaudeModel, MeteredModel, PlanChange, partialStringField, type Generat
 import { z } from "zod";
 import { citation, searchKnowledge, type KnowledgeHit } from "./knowledge";
 import { diagnose, diagnosisText } from "./diagnostics";
+import { ChatAction, offlineActions } from "./chat-actions";
 import type { createClient } from "./supabase/server";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
@@ -130,6 +131,8 @@ export const AssistantAnswer = z.object({
     .describe("True when the member's message carries new information or a decision that changes what the plan, its task briefs, the requirements or the concept say (not for questions)."),
   discrepancies: z.array(z.string())
     .describe("Where the plan's task briefs or requirements disagree with the member's new information, the concept look or the mock-ups, one short line each naming the task or requirement. Empty if none."),
+  actions: z.array(ChatAction)
+    .describe("Things to do in the workflow now, only when the member asks for them in this message (e.g. 'pause', 'stop everything', 'start it again', 'plan the way forward', 'try step X again'). Empty otherwise."),
 });
 export type AssistantAnswer = z.infer<typeof AssistantAnswer>;
 
@@ -140,7 +143,13 @@ Answer only from the PROJECT CONTEXT given. If something is not in it, say you d
 prices, dimensions, test results or dates. Say plainly when a result came from offline fixture or stand-in data (summaries say so).
 Explain engineering results in terms a product owner understands, and keep answers short.
 
-You cannot change the project. Approvals are made with the Approve / Return buttons in the checklist; point to them when asked.
+You can act on the workflow when the member asks you to, by listing it in actions: pause_work, resume_work, stop_everything
+(cancels every run and the plan being written; finished work is kept), start_again (continues the last run, or starts a new
+one with the same limits), cancel_plan (the plan being written), plan_way_forward (a worker writes the addendum from where the
+design stands), update_plan (a worker revises the plan with what changed), retry_step, hold_step and step_guidance (with
+task_key from TASKS, and the member's words in note). Only list an action the member asked for in this message, never on
+your own; if a request is unclear, ask instead. Say in the answer what you are doing; the result of each action is added
+below your answer. Approvals are made with the Approve / Send back buttons, not by you; point to them when asked.
 If the member asks for a change in what the product must do, restate it in suggested_requirement_change: the engineering team
 reviews it before it becomes a requirement. If the member asks to add, change or remove a piece of work (a task) in the plan,
 describe that one change in suggested_plan_change, using task keys from TASKS: the team turns it into a new draft plan version,
@@ -248,7 +257,7 @@ export function offlineAnswer(ctx: ProjectContext, question: string): AssistantA
     + "It becomes a new draft plan version only when the team drafts it, and is approved like any plan.");
   return { answer: parts.join("\n\n"), references: latest.map((o) => o.id), suggested_requirement_change: null,
            citations: refs.map((_, i) => `K${i + 1}`), suggested_plan_change: change, more_plan_changes: [],
-           new_information: !!change, discrepancies: [] };
+           new_information: !!change, discrepancies: [], actions: offlineActions(question) };
 }
 
 /**

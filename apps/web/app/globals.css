@@ -770,12 +770,19 @@ main.run-page { max-width: 1760px; display: grid; grid-template-columns: minmax(
 .strip-bar.slow > span { background: #d97706; }
 
 /* The design agent's chat on every project page: a corner button that opens a panel. */
-.chat-dock { position: fixed; right: 16px; bottom: 16px; z-index: 60; }
-.chat-dock-button { box-shadow: 0 6px 20px rgba(15, 23, 42, .18); }
-.chat-dock-panel { width: min(420px, calc(100vw - 32px)); max-height: min(640px, calc(100vh - 120px)); display: flex; flex-direction: column; gap: 6px;
-  overflow: hidden; box-shadow: 0 12px 40px rgba(15, 23, 42, .25); }
-.chat-dock-log { flex: 1 1 auto; overflow: auto; min-height: 80px; margin: 0; }
-@media (max-width: 600px) { .chat-dock { right: 8px; bottom: 8px; } }
+/* The design agent's chat on the left of every screen (components/ChatDock.tsx). */
+.app-shell { display: flex; align-items: flex-start; }
+.app-main { flex: 1 1 auto; min-width: 0; }
+.chat-side { position: sticky; top: 70px; flex: 0 0 340px; width: 340px; height: calc(100vh - 70px); display: flex; flex-direction: column; gap: 6px;
+  padding: 12px; border-right: 1px solid var(--line); background: var(--surface); overflow: clip; z-index: 30; }
+.chat-side-log { flex: 1 1 auto; overflow: auto; min-height: 80px; margin: 0; }
+.chat-side-project { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-side.folded { flex-basis: 44px; width: 44px; padding: 8px 4px; align-items: center; }
+.chat-side-unfold { writing-mode: vertical-rl; transform: rotate(180deg); padding: 10px 6px; display: flex; gap: 8px; align-items: center; white-space: nowrap; }
+@media (max-width: 760px) { .chat-side { top: 56px; height: calc(100vh - 56px); } }
+@media (max-width: 900px) {
+  .chat-side:not(.folded) { position: fixed; left: 0; top: 0; bottom: 0; height: auto; width: min(360px, 92vw); box-shadow: 6px 0 24px rgba(15, 23, 42, .2); z-index: 70; }
+}
 
 /* Run page: the chat in the left column, always there during a run. */
 .run-chat-col { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow: auto; }
@@ -873,7 +880,7 @@ main.plan-overview { max-width: 1400px; display: grid; grid-template-columns: mi
 .todo-line { display: inline-block; width: 180px; border-bottom: 1px solid #94a3b8; height: 1em; }
 .todo-line.short { width: 110px; }
 @media print {
-  .topbar, .project-nav, .live-strip, .chat-dock, .read-aloud, .toasts, .no-print, .banner { display: none !important; }
+  .topbar, .project-nav, .live-strip, .chat-side, .read-aloud, .toasts, .no-print, .banner { display: none !important; }
   body { background: #fff !important; }
   main.todo-page { max-width: none; padding: 0; }
   .todo-item { border: 1px solid #999; border-left: 6px solid #444; box-shadow: none; }

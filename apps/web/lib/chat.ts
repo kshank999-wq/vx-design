@@ -1,6 +1,7 @@
 import "server-only";
 import { answer, loadContext, withKnowledge, type AssistantReply, type ProjectContext } from "@/lib/assistant";
 import { signAssistantAnswer } from "@/lib/sign";
+import { runChatActions, type ActionResult } from "@/lib/chat-actions";
 import type { createClient } from "@/lib/supabase/server";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
@@ -40,11 +41,14 @@ export async function askAndPost(supabase: Supabase, userId: string, projectId: 
     }
     if (paused.length) paused = [...new Set(paused)];
   }
-  const body = reply ? reply.answer + (paused.length ? "\n\n(I have paused the work so nothing more is built on the old plan. Press \"Yes, update the plan\" to draft it, or \"No, carry on\" to resume.)" : "") : failed!;
+  // What the member asked the chat to do (pause, stop, start again, plan the way forward...), with their own permissions.
+  const done: ActionResult[] = reply?.actions?.length ? await runChatActions(supabase, projectId, reply.actions) : [];
+  const doneText = done.length ? `\n\n${done.map((d) => `${d.ok ? "✓" : "✗"} ${d.text}`).join("\n")}` : "";
+  const body = reply ? reply.answer + doneText + (paused.length ? "\n\n(I have paused the work so nothing more is built on the old plan. Press \"Yes, update the plan\" to draft it, or \"No, carry on\" to resume.)" : "") : failed!;
   const data = JSON.stringify(reply
     ? { model: reply.label, offline: reply.offline, references: reply.references, suggested_requirement_change: reply.suggested_requirement_change,
         suggested_plan_change: reply.suggested_plan_change, more_plan_changes: reply.more_plan_changes ?? [], new_information: !!reply.new_information,
-        discrepancies: reply.discrepancies ?? [], paused_runs: paused, citations: reply.citations, ...(opts.extra ?? {}) }
+        discrepancies: reply.discrepancies ?? [], paused_runs: paused, actions: done, citations: reply.citations, ...(opts.extra ?? {}) }
     : { error: true });
   const { error } = await supabase.rpc("post_message", { p_project_id: projectId, p_question: question, p_answer: body, p_data: data,
     ...signAssistantAnswer({ projectId, userId, question, answer: body, data }) });

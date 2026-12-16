@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
  * rows), skipping menus, buttons and form fields, with the block being read highlighted and kept in view. Selected
  * text is read on its own. Uses the browser's own speech, so nothing is sent anywhere and it costs nothing.
  */
-const SKIP = "script, style, noscript, nav, button, input, select, textarea, svg, .topbar, .chat-dock, .read-aloud, [aria-hidden='true'], [data-noread]";
+const SKIP = "script, style, noscript, nav, button, input, select, textarea, svg, .topbar, .chat-side, .read-aloud, [aria-hidden='true'], [data-noread]";
 const BLOCKS = "h1, h2, h3, h4, h5, h6, p, li, dt, dd, tr, summary, blockquote, figcaption, label, .badge, .banner, .card-title, td:only-child";
 const RATES = [0.9, 1, 1.15, 1.3, 1.5];
 
