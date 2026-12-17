@@ -11,8 +11,8 @@ const en = {
     stages: "Stages", mechanical: "Mechanical checks", models: "3D model library", flux: "Import existing designs", optimize: "Optimize",
     manufacturing: "Manufacturing routes", assembly: "Assembly instructions", dfm: "Manufacturing fit", rfqs: "Requests for quotes (RFQs)",
     releases: "Releases", production: "Production", inspection: "Inspection plans", validation: "Validation", compliance: "Compliance", lifecycle: "Lifecycle" },
-  planBadge: (v: number, submit: boolean) => `plan v${v}: ${submit ? "submit" : "approve"}`,
-  planBadgeTitle: (v: number, submit: boolean) => `Plan v${v} needs you: ${submit ? "review it and submit it for approval" : "approve it or return it"}`,
+  planBadge: (v: string, submit: boolean) => `plan ${v}: ${submit ? "submit" : "approve"}`,
+  planBadgeTitle: (v: string, submit: boolean) => `Plan ${v} needs you: ${submit ? "review it and submit it for approval" : "approve it or return it"}`,
   proposals: (n: number) => `${n} ${s(n, "plan update", "plan updates")}`,
   proposalsTitle: "Plan updates the design agent proposed: decide them at the top of the workspace",
   todosTitle: (n: number) => `${n} ${s(n, "file", "files")} to get for the design`,
@@ -36,7 +36,7 @@ const en = {
   newQuestions: (n: number) => `${n} new ${s(n, "question", "questions")} for you`,
   newTodos: (n: number) => `${n} new ${s(n, "file", "files")} to get on your to-do list`,
   newProposal: "The design agent proposed a plan update",
-  planNeedsYou: (v: number, submit: boolean) => `Plan v${v} needs you: ${submit ? "submit it for approval" : "approve it"}`,
+  planNeedsYou: (v: string, submit: boolean) => `Plan ${v} needs you: ${submit ? "submit it for approval" : "approve it"}`,
   runPaused: "A run was paused",
 };
 export type NavWords = typeof en;
@@ -50,8 +50,8 @@ const fr: NavWords = {
     optimize: "Optimiser", manufacturing: "Modes de fabrication", assembly: "Instructions d'assemblage", dfm: "Adaptation à la fabrication",
     rfqs: "Demandes de prix (RFQ)", releases: "Versions publiées", production: "Production", inspection: "Plans d'inspection", validation: "Validation",
     compliance: "Conformité", lifecycle: "Cycle de vie" },
-  planBadge: (v, submit) => `plan v${v} : ${submit ? "à soumettre" : "à approuver"}`,
-  planBadgeTitle: (v, submit) => `Le plan v${v} vous attend : ${submit ? "relisez-le et soumettez-le pour approbation" : "approuvez-le ou renvoyez-le"}`,
+  planBadge: (v, submit) => `plan ${v} : ${submit ? "à soumettre" : "à approuver"}`,
+  planBadgeTitle: (v, submit) => `Le plan ${v} vous attend : ${submit ? "relisez-le et soumettez-le pour approbation" : "approuvez-le ou renvoyez-le"}`,
   proposals: (n) => `${n} ${s(n, "mise à jour du plan", "mises à jour du plan")}`,
   proposalsTitle: "Mises à jour du plan proposées par l'agent de conception : décidez-les en haut de l'espace de travail",
   todosTitle: (n) => `${n} ${s(n, "fichier", "fichiers")} à obtenir pour la conception`,
@@ -75,7 +75,7 @@ const fr: NavWords = {
   newQuestions: (n) => `${n} ${s(n, "nouvelle question", "nouvelles questions")} pour vous`,
   newTodos: (n) => `${n} ${s(n, "nouveau fichier", "nouveaux fichiers")} à obtenir dans votre liste À faire`,
   newProposal: "L'agent de conception a proposé une mise à jour du plan",
-  planNeedsYou: (v, submit) => `Le plan v${v} vous attend : ${submit ? "soumettez-le pour approbation" : "approuvez-le"}`,
+  planNeedsYou: (v, submit) => `Le plan ${v} vous attend : ${submit ? "soumettez-le pour approbation" : "approuvez-le"}`,
   runPaused: "Une exécution a été mise en pause",
 };
 

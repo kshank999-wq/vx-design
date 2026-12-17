@@ -1,3 +1,4 @@
+import { planName } from "@/lib/plan-label";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { estimateProgress, typicalSeconds } from "@/lib/step-progress";
@@ -28,7 +29,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ project
   // For the other menu items: open questions, plan updates the agent proposed that need a decision, and a plan
   // version that needs submitting or approving (drafts made before the approved plan are out of date and left out).
   const [{ data: plans }, { data: msgs }] = await Promise.all([
-    supabase.from("plans").select("id, version, status, created_at, approved_at").eq("project_id", projectId).order("version", { ascending: false }).limit(20),
+    supabase.from("plans").select("id, version, label, status, created_at, approved_at").eq("project_id", projectId).order("version", { ascending: false }).limit(20),
     supabase.from("project_messages").select("id, author_kind, data, created_at").eq("project_id", projectId).eq("author_kind", "assistant").order("id", { ascending: false }).limit(150),
   ]);
   const baseline = (plans ?? []).find((p) => p.status === "approved");
@@ -44,7 +45,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ project
     todos: fileTodos ?? 0,
     proposals: Object.values(states).filter((x) => x.state === "open").length,
     // The owner approves in one step, so for them a draft is simply "to approve".
-    plan: pending ? { id: pending.id, version: pending.version, state: pending.status === "draft" && myRole !== "owner" ? "submit" : "approve" } : null,
+    plan: pending ? { id: pending.id, version: pending.version, name: planName(pending), state: pending.status === "draft" && myRole !== "owner" ? "submit" : "approve" } : null,
     stopped: run && ["stopped", "failed"].includes(run.status) ? { id: run.id, reason: run.stop_reason } : null,
   });
   if (!run) return NextResponse.json({ run: null, questions: questions ?? 0, badges });
