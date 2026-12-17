@@ -944,3 +944,14 @@ main.plan-overview { max-width: 1400px; display: grid; grid-template-columns: mi
 .todo-upload { max-width: min(720px, calc(100vw - 32px)); width: 100%; border: 1px solid var(--line, #d0d7e2); }
 .todo-upload::backdrop { background: rgba(15, 23, 42, .45); }
 .todo-received li { margin: 4px 0; }
+
+/* The design agent asked something in the chat and is waiting for the person's answer. */
+.msg.msg-awaiting { border: 2px solid #d97706; box-shadow: 0 0 0 3px rgba(217, 119, 6, .18); }
+.msg-awaiting-label { font-size: 12px; font-weight: 600; color: #b45309; margin-bottom: 4px; }
+.chat-side-unfold { position: relative; }
+.chat-side-unfold.awaiting { border-color: #d97706; color: #b45309; }
+.chat-awaiting-dot { position: absolute; top: -4px; right: -4px; width: 12px; height: 12px; border-radius: 50%; background: #d97706; box-shadow: 0 0 0 2px var(--surface);
+  animation: chat-awaiting-pulse 1.6s ease-in-out infinite; }
+@keyframes chat-awaiting-pulse { 50% { box-shadow: 0 0 0 2px var(--surface), 0 0 0 7px rgba(217, 119, 6, .25); } }
+@media (prefers-reduced-motion: reduce) { .chat-awaiting-dot { animation: none; } }
+@media (prefers-color-scheme: dark) { .msg-awaiting-label, .chat-side-unfold.awaiting { color: #fbbf24; } }

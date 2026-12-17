@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { estimateProgress, typicalSeconds } from "@/lib/step-progress";
 import { hasProposal, proposalStates } from "@/lib/plan-proposals";
+import { awaitingReply } from "@/lib/chat-awaiting";
 
 /**
  * What is happening in a project right now, for the live strip under the project menu: the active run (or none),
@@ -33,6 +34,9 @@ export async function GET(_req: Request, { params }: { params: Promise<{ project
     supabase.from("project_messages").select("id, author_kind, data, created_at").eq("project_id", projectId).eq("author_kind", "assistant").order("id", { ascending: false }).limit(150),
   ]);
   const baseline = (plans ?? []).find((p) => p.status === "approved");
+  // The chat's newest message: the agent's question, if the person has not answered it yet.
+  const { data: newest } = await supabase.from("project_messages").select("id, author_kind, body").eq("project_id", projectId).order("id", { ascending: false }).limit(1);
+  const chatWaiting = awaitingReply(newest ?? []);
   const { count: fileTodos } = await supabase.from("owner_file_tasks").select("id", { count: "exact", head: true }).eq("project_id", projectId).eq("status", "open");
   const { data: auth } = await supabase.auth.getUser();
   const { data: me } = auth.user ? await supabase.from("project_members").select("role").eq("project_id", projectId).eq("user_id", auth.user.id).maybeSingle() : { data: null };
@@ -43,6 +47,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ project
   Object.assign(badges, {
     questions: questions ?? 0,
     todos: fileTodos ?? 0,
+    chat: chatWaiting ? { id: chatWaiting.id } : null,
     proposals: Object.values(states).filter((x) => x.state === "open").length,
     // The owner approves in one step, so for them a draft is simply "to approve".
     plan: pending ? { id: pending.id, version: pending.version, name: planName(pending), state: pending.status === "draft" && myRole !== "owner" ? "submit" : "approve" } : null,

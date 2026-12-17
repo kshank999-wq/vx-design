@@ -56,6 +56,8 @@ export const en = {
   dockIntro: "Ask anything, ask what is wrong, or tell it what to do: pause, stop everything, start again, revise and update the plan, try a step again.",
   noMessages: "No messages yet.",
   askAgent: "Ask the design agent",
+  awaiting: "Waiting for your answer",
+  awaitingTitle: "The design agent asked you something and is waiting for your answer: reply below",
 
   // The viewer
   viewer: "Design viewer",
@@ -216,6 +218,8 @@ const fr: WorkspaceWords = {
   dockIntro: "Posez une question, demandez ce qui ne va pas, ou dites-lui quoi faire : pause, tout arrêter, relancer, réviser et mettre à jour le plan, réessayer une étape.",
   noMessages: "Aucun message pour l'instant.",
   askAgent: "Demander à l'agent de conception",
+  awaiting: "En attente de votre réponse",
+  awaitingTitle: "L'agent de conception vous a posé une question et attend votre réponse : répondez ci-dessous",
 
   viewer: "Visionneuse de conception",
   seeDesign: "Voir la conception",

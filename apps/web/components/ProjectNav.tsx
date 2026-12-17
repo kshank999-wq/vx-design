@@ -68,7 +68,9 @@ export function ProjectNav({ base, name, groups, locale = "en" }: { base: string
         {t.key === "plan" && badges?.plan && (
           <span className="pn-badges" data-testid="plan-badge"><span className="pn-badge pn-badge-wait" title={T.planBadgeTitle(badges.plan.name ?? `v${badges.plan.version}`, badges.plan.state === "submit")}>
             {T.planBadge(badges.plan.name ?? `v${badges.plan.version}`, badges.plan.state === "submit")}</span></span>)}
-        {t.key === "workspace" && (badges?.proposals ?? 0) > 0 && (
+        {t.key === "workspace" && !!badges?.chat && (
+          <span className="pn-badges" data-testid="chat-badge"><span className="pn-badge pn-badge-wait" title={T.chatWaitingTitle}>{T.chatWaiting}</span></span>)}
+        {t.key === "workspace" && !badges?.chat && (badges?.proposals ?? 0) > 0 && (
           <span className="pn-badges" data-testid="proposals-badge"><span className="pn-badge pn-badge-wait" title={T.proposalsTitle}>{T.proposals(badges!.proposals!)}</span></span>)}
         {t.key === "todo" && (badges?.todos ?? 0) > 0 && (
           <span className="pn-badges" data-testid="todo-badge"><span className="pn-badge pn-badge-wait" title={T.todosTitle(badges!.todos!)}>{badges!.todos}</span></span>)}
@@ -105,7 +107,7 @@ export function ProjectNav({ base, name, groups, locale = "en" }: { base: string
 
 interface Badges {
   active_runs: number; running: number; problems: number; waiting?: number; paused_runs?: number;
-  questions?: number; todos?: number; proposals?: number; plan?: { id: string; version: number; name?: string; state: "submit" | "approve" } | null;
+  questions?: number; todos?: number; proposals?: number; chat?: { id: number } | null; plan?: { id: string; version: number; name?: string; state: "submit" | "approve" } | null;
   stopped?: { id: string; reason: string | null } | null;
 }
 
@@ -118,6 +120,7 @@ function alerts(before: Badges | null, now: Badges, base: string, T: NavWords): 
   if ((now.waiting ?? 0) > (before.waiting ?? 0)) out.push({ text: T.newWaiting((now.waiting ?? 0) - (before.waiting ?? 0)), href: `${base}/runs` });
   if ((now.questions ?? 0) > (before.questions ?? 0)) out.push({ text: T.newQuestions((now.questions ?? 0) - (before.questions ?? 0)), href: `${base}/questions` });
   if ((now.todos ?? 0) > (before.todos ?? 0)) out.push({ text: T.newTodos((now.todos ?? 0) - (before.todos ?? 0)), href: `${base}/todo` });
+  if (now.chat && now.chat.id !== before.chat?.id) out.push({ text: T.newChatQuestion, href: `${base}/workspace` });
   if ((now.proposals ?? 0) > (before.proposals ?? 0)) out.push({ text: T.newProposal, href: `${base}/workspace#plan-updates` });
   if (now.plan && now.plan.id !== before.plan?.id) out.push({ text: T.planNeedsYou(now.plan.name ?? `v${now.plan.version}`, now.plan.state === "submit"), href: `${base}/plan` });
   if ((now.paused_runs ?? 0) > (before.paused_runs ?? 0)) out.push({ text: T.runPaused, href: `${base}/runs` });

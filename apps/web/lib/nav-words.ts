@@ -36,6 +36,9 @@ const en = {
   newQuestions: (n: number) => `${n} new ${s(n, "question", "questions")} for you`,
   newTodos: (n: number) => `${n} new ${s(n, "file", "files")} to get on your to-do list`,
   newProposal: "The design agent proposed a plan update",
+  chatWaiting: "Answer",
+  chatWaitingTitle: "The design agent asked you something in the chat and is waiting for your answer",
+  newChatQuestion: "The design agent asked you something in the chat",
   planNeedsYou: (v: string, submit: boolean) => `Plan ${v} needs you: ${submit ? "submit it for approval" : "approve it"}`,
   runPaused: "A run was paused",
 };
@@ -75,6 +78,9 @@ const fr: NavWords = {
   newQuestions: (n) => `${n} ${s(n, "nouvelle question", "nouvelles questions")} pour vous`,
   newTodos: (n) => `${n} ${s(n, "nouveau fichier", "nouveaux fichiers")} à obtenir dans votre liste À faire`,
   newProposal: "L'agent de conception a proposé une mise à jour du plan",
+  chatWaiting: "Répondre",
+  chatWaitingTitle: "L'agent de conception vous a posé une question dans la discussion et attend votre réponse",
+  newChatQuestion: "L'agent de conception vous a posé une question dans la discussion",
   planNeedsYou: (v, submit) => `Le plan ${v} vous attend : ${submit ? "soumettez-le pour approbation" : "approuvez-le"}`,
   runPaused: "Une exécution a été mise en pause",
 };

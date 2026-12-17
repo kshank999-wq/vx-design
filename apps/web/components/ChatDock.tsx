@@ -9,6 +9,7 @@ import { useEffect, useState } from "react";
 import { ChatForm } from "@/components/ChatForm";
 import { ReadAloud } from "@/components/VoiceTools";
 import { PlanChangeCard, type ChangeData } from "@/components/PlanChangeCard";
+import { awaitingReply } from "@/lib/chat-awaiting";
 
 interface Msg { id: number; author_kind: string; body: string; data?: unknown }
 
@@ -36,10 +37,13 @@ export function ChatDock({ projectId, projectName, messages, action, proposals =
   const inPath = /^\/projects\/([0-9a-f-]{36})(\/|$)/.exec(path)?.[1];
   useEffect(() => { if (inPath && inPath !== projectId) router.refresh(); }, [inPath, projectId, router]);
   const toggle = () => setOpen((o) => { try { localStorage.setItem("vx-chat-side", o ? "closed" : "open"); } catch { /* storage blocked */ } return !o; });
+  // The agent asked something and the person has not answered yet: highlighted here, and on the folded strip.
+  const waiting = awaitingReply(messages);
   if (/\/workspace(\/|$)/.test(path)) return null;
   if (!open) return (
     <aside className="chat-side folded" data-testid="chat-dock" aria-label={W.dockLabel}>
-      <button type="button" className="btn chat-side-unfold" onClick={toggle} data-testid="chat-dock-open" title={W.askAgent}>💬<span>{W.askAgent}</span></button>
+      <button type="button" className={`btn chat-side-unfold${waiting ? " awaiting" : ""}`} onClick={toggle} data-testid="chat-dock-open" title={waiting ? W.awaitingTitle : W.askAgent}>💬<span>{waiting ? W.awaiting : W.askAgent}</span>
+        {waiting && <span className="chat-awaiting-dot" data-testid="chat-dock-awaiting" aria-label={W.awaiting} />}</button>
     </aside>
   );
   return (
@@ -52,7 +56,8 @@ export function ChatDock({ projectId, projectName, messages, action, proposals =
       </p>
       <ol className="chat chat-side-log">
         {[...messages].reverse().map((m) => (
-          <li key={m.id} className={`msg msg-${m.author_kind}`}>
+          <li key={m.id} className={`msg msg-${m.author_kind}${waiting?.id === m.id ? " msg-awaiting" : ""}`}>
+            {waiting?.id === m.id && <div className="msg-awaiting-label" data-testid="chat-awaiting" title={W.awaitingTitle}>❓ {W.awaiting}</div>}
             <div className="msg-body">{m.body.replace(/^\[about question [0-9a-f-]{36}\]\s*/, "")}</div>
             {m.author_kind === "assistant" && <div className="msg-tools"><ReadAloud text={m.body} /></div>}
             {m.author_kind === "assistant" && !!m.data && <PlanChangeCard projectId={projectId} messageId={m.id} data={m.data as ChangeData} state={proposals[String(m.id)] ?? null} canDraft={canDraft} locale={locale} />}

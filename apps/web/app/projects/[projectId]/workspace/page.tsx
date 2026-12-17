@@ -1,3 +1,4 @@
+import { awaitingReply } from "@/lib/chat-awaiting";
 import Link from "next/link";
 import { StageBar } from "@/components/StageBar";
 import { STAGES, STAGE_NAME, type StageRow } from "@/lib/stages";
@@ -113,6 +114,8 @@ export default async function WorkspacePage({ params, searchParams }: {
   const chatCost = role !== "client" ? estimate(await costHistory(supabase, projectId), "chat") : null;
   // Plans already drafted from a chat message, so the button turns into a link.
   const proposals = await proposalStates(supabase, projectId, (messages ?? []) as { id: number; author_kind: string; created_at: string; data: unknown }[]);
+  // The agent's newest message asks something the person has not answered yet: highlighted in the chat.
+  const waiting = awaitingReply(messages ?? []);
   // The mock-ups and sketches given as inputs: they are the concept until concept rounds are made.
   const { data: mockups } = await supabase.from("project_references").select("ref_no, kind, title").eq("project_id", projectId)
     .in("kind", ["mockup", "sketch", "render", "photo", "drawing"]).order("ref_no");
@@ -181,7 +184,8 @@ export default async function WorkspacePage({ params, searchParams }: {
           {(messages ?? []).map((m) => {
             const d = (m.data ?? {}) as MessageData;
             return (
-              <li key={m.id} className={`msg msg-${m.author_kind}`} title={m.author_kind === "assistant" && d.model ? W.answeredBy(d.model) : undefined}>
+              <li key={m.id} className={`msg msg-${m.author_kind}${waiting?.id === m.id ? " msg-awaiting" : ""}`} title={m.author_kind === "assistant" && d.model ? W.answeredBy(d.model) : undefined}>
+                {waiting?.id === m.id && <div className="msg-awaiting-label" data-testid="chat-awaiting" title={W.awaitingTitle}>❓ {W.awaiting}</div>}
                 <div className="msg-body">{m.body}</div>
                 {d.suggested_requirement_change && (
                   <div className="small warn-text">{W.suggestedReq}{d.suggested_requirement_change}</div>
