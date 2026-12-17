@@ -11,6 +11,8 @@ import { formFile } from "@/lib/staged";
 import { POLICIES, uploadProblem } from "@/lib/uploads";
 import { markExtractionFailed, persistExtraction, prepareExtraction, reusableRequirements, storeDocument, type PreparedExtraction } from "@/lib/documents";
 import { REFERENCE_KINDS } from "@/lib/plan-inputs";
+import { KICAD_FILE, looksLikeDrawing, partFileRole } from "@/lib/reference-kinds";
+import { matchUnplacedFiles } from "@/lib/part-file-match";
 
 const base = (projectId: string) => `/projects/${projectId}/inputs`;
 /** The inputs page at the step the form was sent from (the page is one step at a time). */
@@ -55,7 +57,9 @@ async function storeReference(supabase: Supa, projectId: string, name: string, m
   return { id: data as string };
 }
 
-const PACKAGE_FILE = /\.(pdf|docx|txt|md|step|stp|stl|igs|iges|wrl|x_t|x_b)$/i;
+const PACKAGE_FILE = /\.(pdf|docx|txt|md|step|stp|stl|igs|iges|wrl|x_t|x_b|kicad_sym|kicad_mod)$/i;
+/** STEP text by its first line, whatever the name (".p21", no extension, a misnamed download). */
+const isStepText = (b: Uint8Array) => b.length > 20 && new TextDecoder().decode(b.subarray(0, 40)).trimStart().startsWith("ISO-10303-21");
 /** Compressed files that are unpacked: zip, 7-Zip, RAR, tar and compressed tars, gzip, bzip2, xz. */
 const ARCHIVE = /\.(zip|7z|rar|tar|gz|tgz|bz2|tbz2?|xz|txz)$/i;
 const JUNK = /(^|\/)(__MACOSX\/|\.DS_Store$|Thumbs\.db$|desktop\.ini$|\._)/i;
@@ -63,6 +67,12 @@ const MIME: Record<string, string> = { pdf: "application/pdf", step: "applicatio
   docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" };
 
 type Entry = { name: string; bytes: Uint8Array };
+/** "3 × KiCad design (a.kicad_pcb, b.kicad_pro)": the files left out of a package, grouped by what they are, with the reason. */
+function leftOutSummary(names: string[]): string[] {
+  const by = new Map<string, { how: string; names: string[] }>();
+  for (const n of names) { const r = partFileRole(n); const g = by.get(r.type) ?? { how: r.how, names: [] }; g.names.push(n); by.set(r.type, g); }
+  return [...by].map(([type, g]) => `${g.names.length} × ${type} (${g.names.slice(0, 3).join(", ")}${g.names.length > 3 ? ", …" : ""}): ${g.how}`);
+}
 /** The files in a 7-Zip archive (manufacturers ship large STEP models this way). */
 async function un7z(bytes: Uint8Array, name = "a.7z"): Promise<Record<string, Uint8Array>> {
   const SevenZip = (await import("7z-wasm")).default;
@@ -84,17 +94,17 @@ async function un7z(bytes: Uint8Array, name = "a.7z"): Promise<Record<string, Ui
 }
 
 /** Datasheets and models in an archive, opening archives inside it (three levels: vendors nest their STEP ZIP, and a .tar.gz is a tar inside gzip). */
-async function openArchive(name: string, bytes: Uint8Array, depth = 0): Promise<{ files: Entry[]; problems: string[] }> {
+async function openArchive(name: string, bytes: Uint8Array, depth = 0): Promise<{ files: Entry[]; problems: string[]; left: string[] }> {
   const { unzipSync } = await import("fflate");
-  const files: Entry[] = [], problems: string[] = [];
+  const files: Entry[] = [], problems: string[] = [], left: string[] = [];
   let entries: Record<string, Uint8Array>;
   try {
     if (!/\.zip$/i.test(name)) entries = await un7z(bytes, name);
     else {
       let total = 0;
-      entries = unzipSync(bytes, { filter: (f) => { total += f.originalSize; return total < 600_000_000 && !f.name.endsWith("/") && !JUNK.test(f.name) && (PACKAGE_FILE.test(f.name) || ARCHIVE.test(f.name)); } });
+      entries = unzipSync(bytes, { filter: (f) => { total += f.originalSize; return total < 600_000_000 && !f.name.endsWith("/") && !JUNK.test(f.name); } });
     }
-  } catch (e) { return { files, problems: [`${name}: could not be opened (${(e as Error).message})`] }; }
+  } catch (e) { return { files, problems: [`${name}: could not be opened (${(e as Error).message})`], left }; }
   for (const [raw, b] of Object.entries(entries)) {
     // ZIPs made on Windows or macOS often store UTF-8 names without saying so; they are read as Latin-1. Undo that.
     const utf = Buffer.from(raw, "latin1").toString("utf8");
@@ -103,12 +113,17 @@ async function openArchive(name: string, bytes: Uint8Array, depth = 0): Promise<
     // gzip, bzip2 and xz hold one file and often not its name: a tar inside one is recognised by its contents.
     const isTar = b.length > 262 && String.fromCharCode(...b.subarray(257, 262)) === "ustar";
     if (ARCHIVE.test(n) || isTar) {
-      if (depth < 3) { const r = await openArchive(isTar && !ARCHIVE.test(n) ? `${n}.tar` : n, b, depth + 1); files.push(...r.files); problems.push(...r.problems); }
+      if (depth < 3) { const r = await openArchive(isTar && !ARCHIVE.test(n) ? `${n}.tar` : n, b, depth + 1); files.push(...r.files); problems.push(...r.problems); left.push(...r.left); }
       continue;
     }
-    if (PACKAGE_FILE.test(n)) files.push({ name: n.split("/").pop()!, bytes: b });
+    const leaf = n.split("/").pop()!;
+    if (PACKAGE_FILE.test(n)) files.push({ name: leaf, bytes: b });
+    // A compressed STEP (".stpZ", ".stpz", ".step.gz" was opened above) or a STEP under another name.
+    else if (/\.(stpz|stepz)$/i.test(n)) { try { const { gunzipSync } = await import("fflate"); files.push({ name: leaf.replace(/z$/i, ""), bytes: gunzipSync(b) }); } catch { left.push(leaf); } }
+    else if (isStepText(b)) files.push({ name: `${leaf.replace(/\.[^.]*$/, "")}.step`, bytes: b });
+    else left.push(leaf);
   }
-  return { files, problems };
+  return { files, problems, left };
 }
 
 /**
@@ -116,9 +131,10 @@ async function openArchive(name: string, bytes: Uint8Array, depth = 0): Promise<
  * become part files, each noted with the package it came from, so a model with no part number in it can still be
  * matched to the part its own package describes. A model too large to store as it is (over 45 MB) is stored compressed.
  */
-async function expandPackage(supabase: Supa, projectId: string, zipName: string, bytes: Uint8Array): Promise<{ added: number; duplicates: number; skipped: number; problems: string[] }> {
+async function expandPackage(supabase: Supa, projectId: string, zipName: string, bytes: Uint8Array, folder?: string): Promise<{ added: number; duplicates: number; skipped: number; problems: string[]; left: string[]; kept: string[] }> {
   const pkg = zipName.replace(/(\.tar)?\.(zip|7z|rar|tar|gz|tgz|bz2|tbz2?|xz|txz)$/i, "");
-  const { files, problems } = await openArchive(zipName, bytes);
+  const { files, problems, left } = await openArchive(zipName, bytes);
+  const kept: string[] = [];
   const { zipSync } = await import("fflate");
   const seen = new Set<string>();
   let added = 0, duplicates = 0;
@@ -127,21 +143,22 @@ async function expandPackage(supabase: Supa, projectId: string, zipName: string,
     if (seen.has(name.toLowerCase())) name = `${pkg}-${name}`;
     seen.add(name.toLowerCase());
     const ext = name.split(".").pop()!.toLowerCase();
-    const kind = /\.(pdf|docx|txt|md)$/i.test(name) ? "datasheet" : "model_3d";
-    let data = f.bytes, store = name, mime = MIME[ext] ?? "application/octet-stream", title = name.replace(/\.[^.]+$/, "");
+    const kind = KICAD_FILE.test(name) ? "other" : looksLikeDrawing(name) ? "drawing" : /\.(pdf|docx|txt|md)$/i.test(name) ? "datasheet" : "model_3d";
+    let data = f.bytes, store = name, mime = MIME[ext] ?? (KICAD_FILE.test(name) ? "text/plain" : "application/octet-stream"),
+      title = `${KICAD_FILE.test(name) ? `${partFileRole(name).type}: ` : ""}${name.replace(/\.[^.]+$/, "")}`;
     if (data.length > 45 * 1048576) {
       data = zipSync({ [name]: f.bytes }, { level: 6 });
       store = `${name}.zip`; mime = "application/zip"; title = `${title} (compressed, ${Math.round(f.bytes.length / 1048576)} MB unpacked)`;
       if (data.length > 45 * 1048576) { problems.push(`${name}: ${Math.round(f.bytes.length / 1048576)} MB, too large to store even compressed`); continue; }
     }
-    const r = await storeReference(supabase, projectId, store, mime, data, kind, title, `From the package ${pkg}`);
-    if ("problem" in r) problems.push(r.problem); else if ("duplicate" in r) duplicates++; else added++;
+    const r = await storeReference(supabase, projectId, store, mime, data, kind, title, `From the package ${folder ? `${folder}/${pkg}` : pkg}`);
+    if ("problem" in r) problems.push(r.problem); else if ("duplicate" in r) duplicates++; else { added++; kept.push(partFileRole(name).type); }
   }
-  return { added, duplicates, skipped: Math.max(0, files.length - 200), problems };
+  return { added, duplicates, skipped: Math.max(0, files.length - 200), problems, left: leftOutSummary(left), kept };
 }
 
 /** A part package (ZIP) dropped on Parts chosen: opened, its datasheets and models stored as part files. */
-export async function addPartPackage(projectId: string, ref: string, name: string, type: string): Promise<UploadOutcome> {
+export async function addPartPackage(projectId: string, ref: string, name: string, type: string, folder?: string): Promise<UploadOutcome> {
   const { supabase } = await requireUser();
   try {
     const file = await staged(supabase, ref, name, type);
@@ -149,10 +166,13 @@ export async function addPartPackage(projectId: string, ref: string, name: strin
     const bytes = new Uint8Array(await file.arrayBuffer());
     const refused = uploadProblem(name, bytes, POLICIES.reference);
     if (refused) return { ok: false, message: `${name}: ${refused}` };
-    const r = await expandPackage(supabase, projectId, name, bytes);
+    const r = await expandPackage(supabase, projectId, name, bytes, folder);
     revalidatePath(base(projectId));
-    if (!r.added) return { ok: false, message: `${name}: no datasheets or 3D models inside${r.problems.length ? ` (${r.problems.join("; ")})` : ""}` };
-    return { ok: !r.problems.length, message: `${name}: ${r.added} file(s) unpacked${r.problems.length ? `; not stored: ${r.problems.join("; ")}` : ""}` };
+    const out = r.left.length ? `; left out: ${r.left.join("; ")}` : "";
+    if (!r.added) return { ok: !!r.duplicates, message: r.duplicates ? `${name}: its files were already here${out}`
+      : `${name}: no datasheet, 3D model or KiCad file inside${r.problems.length ? ` (${r.problems.join("; ")})` : ""}${out}` };
+    const counts = [...new Set(r.kept)].map((t) => `${r.kept.filter((x) => x === t).length} ${t}`).join(", ");
+    return { ok: !r.problems.length, message: `${name}: unpacked ${counts}${r.problems.length ? `; not stored: ${r.problems.join("; ")}` : ""}${out}` };
   } catch (e) {
     return { ok: false, message: (e as Error).message };
   }
@@ -391,11 +411,18 @@ export async function identifyPartFiles(projectId: string): Promise<UploadOutcom
     }
     await supabase.rpc("note_part_file", { p_reference: f.id, p_note: "no part number of a listed part found in this model or its file name" });
   }
+  // Drawings, KiCad files and unread datasheets with a part number in their name, folder or contents (parts and To do items).
+  const byName = await matchUnplacedFiles(supabase, projectId);
+  attached += byName.length;
+  // A datasheet read without finding its number but then placed by its name is no longer a problem.
+  for (const line of byName) { const name = line.split(" → ")[0]!; for (let i = problems.length - 1; i >= 0; i--) if (problems[i]!.startsWith(`${name}:`)) problems.splice(i, 1); }
   // Files still unplaced that came in a package describing exactly one part (drawings, other models) go with that part.
   const { data: placed } = await supabase.from("project_references").select("part_id, note").eq("project_id", projectId).not("part_id", "is", null).like("note", "From the package %");
   const { data: loose } = await supabase.from("project_references").select("id, note").eq("project_id", projectId).is("part_id", null).like("note", "From the package %");
   for (const f of loose ?? []) {
-    let owners = [...new Set((placed ?? []).filter((x) => x.note === f.note).map((x) => x.part_id as string))];
+    // Same package, or same folder (a folder's ZIPs are noted "folder/zip").
+    const group = (n: string | null) => (n ?? "").split("/")[0];
+    let owners = [...new Set((placed ?? []).filter((x) => group(x.note) === group(f.note)).map((x) => x.part_id as string))];
     // A package with no readable datasheet (a STEP and a readme): its name usually carries the part number.
     if (owners.length === 0) { const m = matchModelToPart(pkgOf(f.note) ?? "", [], known); if (m) owners = [m.id]; }
     if (owners.length !== 1) continue;
@@ -405,7 +432,7 @@ export async function identifyPartFiles(projectId: string): Promise<UploadOutcom
   revalidatePath(base(projectId));
   const more = (files ?? []).filter((f) => f.kind === "datasheet").length - sheets.length;
   const how = fromData && byAi ? ` ${fromData} datasheet(s) matched from parts data, ${byAi} read by AI.` : fromData ? " All from parts data, no AI." : "";
-  const msg = [found.length ? `Found ${found.length} part(s): ${found.join(", ")}.${how}` : "", attached ? `Attached ${attached} file(s) to their parts.` : "",
+  const msg = [found.length ? `Found ${found.length} part(s): ${found.join(", ")}.${how}` : "", attached ? `Attached ${attached} file(s) to their parts${byName.length ? ` (${byName.join("; ")})` : ""}.` : "",
     problems.length ? `Not read: ${problems.join(" | ")}` : "", more > 0 ? `${more} more datasheet(s) to read: press "Read the files" again.` : ""].filter(Boolean).join(" ");
   return { ok: problems.length === 0, message: msg || "Nothing new to read." };
 }

@@ -940,3 +940,7 @@ main.plan-overview { max-width: 1400px; display: grid; grid-template-columns: mi
 
 /* A smaller button for secondary actions in a page header (e.g. "Revise and Update Plan"). */
 .btn.btn-compact { padding: 4px 10px; font-size: 0.85rem; }
+/* To do: the upload pop-up and the files-received receipt. */
+.todo-upload { max-width: min(720px, calc(100vw - 32px)); width: 100%; border: 1px solid var(--line, #d0d7e2); }
+.todo-upload::backdrop { background: rgba(15, 23, 42, .45); }
+.todo-received li { margin: 4px 0; }

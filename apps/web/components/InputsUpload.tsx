@@ -3,7 +3,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { addPartPackage, addReference, addSpecification, identifyPartFiles, type UploadOutcome } from "@/app/projects/[projectId]/inputs/actions";
-import { partFileKind } from "@/lib/reference-kinds";
+import { KICAD_FILE, looksLikeDrawing, partFileKind, partFileRole } from "@/lib/reference-kinds";
 import { FilePicker } from "./FilePicker";
 import { useLocale } from "./LocaleProvider";
 import { uploadWords } from "@/lib/upload-words";
@@ -22,10 +22,16 @@ const ARC = ".zip,.7z,.rar,.tar,.gz,.tgz,.bz2,.tbz2,.xz,.txz";
 const IS_ARCHIVE = /\.(zip|7z|rar|tar|gz|tgz|bz2|tbz2?|xz|txz)$/i;
 const ACCEPT: Record<string, string> = {
   specification: ".docx,.pdf,.md,.txt", reference: `.png,.jpg,.jpeg,.webp,.gif,.pdf,${ARC}`, model: `.stl,.step,.stp,${ARC}`,
-  partfiles: `.pdf,.step,.stp,.stl,.igs,.iges,.wrl,.x_t,.x_b,.docx,.txt,.md,${ARC}`,
-  part: `.pdf,.step,.stp,.stl,.igs,.iges,.png,.jpg,.jpeg,.webp,.docx,.xlsx,.txt,.md,.csv,${ARC}`,
+  partfiles: `.pdf,.step,.stp,.stl,.igs,.iges,.wrl,.x_t,.x_b,.kicad_sym,.kicad_mod,.docx,.txt,.md,${ARC}`,
+  part: `.pdf,.step,.stp,.stl,.igs,.iges,.kicad_sym,.kicad_mod,.png,.jpg,.jpeg,.webp,.docx,.xlsx,.txt,.md,.csv,${ARC}`,
   prior: ".pdf,.step,.stp,.png,.jpg,.jpeg,.webp,.docx,.xlsx,.zip,.txt,.md,.csv",
 };
+
+/** The folder a file came in (its nearest folder), which usually names the part: files from one folder go together. */
+function folderOf(f: File): string | undefined {
+  const path = ((f as File & { relativePath?: string }).relativePath || f.webkitRelativePath || "").split("/").slice(0, -1);
+  return path.length ? path[path.length - 1] : undefined;
+}
 
 export function InputsUpload({ projectId, mode, kinds, partId, partLabel }: {
   projectId: string; mode: "specification" | "reference" | "part" | "prior" | "model" | "partfiles"; kinds?: [string, string][]; partId?: string; partLabel?: string;
@@ -46,11 +52,14 @@ export function InputsUpload({ projectId, mode, kinds, partId, partLabel }: {
     const takes = (f: File) => mode === "specification" || exts.some((x) => f.name.toLowerCase().endsWith(x));
     const files = picked.filter(takes);
     const skipped = picked.length - files.length;
+    // Part folders: every file left out is named with what it is and why (a Blender model, another CAD tool's library).
+    const leftLines = mode === "partfiles" || mode === "part"
+      ? picked.filter((f) => !takes(f)).map((f) => { const r = partFileRole(f.name); return { text: `${f.name}: ${r.type}, ${r.how}`, ok: null as boolean | null }; }) : [];
     if (!files.length) { setLines([{ text: picked.length ? U.noneOfType(picked.length, ACCEPT[mode] ?? "") : U.chooseFirst, ok: false }]); setPicked([]); return; }
     const kind = String(data.get("kind") ?? "mockup"), note = String(data.get("note") ?? ""), title = String(data.get("title") ?? "");
     setBusy(true);
     setLines([...files.map((f) => ({ text: U.waiting(f.name), ok: null as boolean | null })),
-      ...(skipped ? [{ text: U.leftOut(skipped), ok: null }] : [])]);
+      ...(leftLines.length ? leftLines : skipped ? [{ text: U.leftOut(skipped), ok: null }] : [])]);
     const supabase = createClient();
     const set = (i: number, text: string, ok: boolean | null) => setLines((l) => l.map((x, j) => (j === i ? { text, ok } : x)));
     let unpacked = 0;
@@ -69,8 +78,11 @@ export function InputsUpload({ projectId, mode, kinds, partId, partLabel }: {
       let r: UploadOutcome;
       try {
         r = mode === "specification" ? await addSpecification(projectId, ref, f.name, f.type)
-          : mode !== "prior" && IS_ARCHIVE.test(f.name) ? (unpacked++, await addPartPackage(projectId, ref, f.name, f.type))
-          : mode === "partfiles" ? await addReference(projectId, ref, f.name, f.type, /\.(pdf|docx|txt|md)$/i.test(f.name) ? "datasheet" : partFileKind(f.name), f.name.replace(/\.[^.]+$/, ""), "")
+          : mode !== "prior" && IS_ARCHIVE.test(f.name) ? (unpacked++, await addPartPackage(projectId, ref, f.name, f.type, folderOf(f)))
+          : mode === "partfiles" ? await addReference(projectId, ref, f.name, f.type,
+              looksLikeDrawing(f.name) ? "drawing" : KICAD_FILE.test(f.name) ? "other" : /\.(pdf|docx|txt|md)$/i.test(f.name) ? "datasheet" : partFileKind(f.name),
+              `${KICAD_FILE.test(f.name) ? `${partFileRole(f.name).type}: ` : ""}${f.name.replace(/\.[^.]+$/, "")}`,
+              folderOf(f) ? `From the package ${folderOf(f)}` : "")
           : mode === "part" ? await addReference(projectId, ref, f.name, f.type, partFileKind(f.name), `${partLabel ?? U.part}: ${f.name.replace(/\.[^.]+$/, "")}`, note, partId)
           : mode === "prior" ? await addReference(projectId, ref, f.name, f.type, "prior_design", files.length === 1 ? title : "", note)
           : mode === "model" ? await addReference(projectId, ref, f.name, f.type, "model_3d", files.length === 1 ? title : "", note)
@@ -78,7 +90,9 @@ export function InputsUpload({ projectId, mode, kinds, partId, partLabel }: {
       } catch (err) {
         r = { ok: false, message: `${f.name}: ${(err as Error).message}` };
       }
-      set(i, translateNotice(r.message, locale), r.ok);
+      // What the file was taken as, and what the design work does with it.
+      const role = (mode === "partfiles" || mode === "part") && r.ok && !IS_ARCHIVE.test(f.name) ? partFileRole(f.name) : null;
+      set(i, `${translateNotice(r.message, locale)}${role ? ` (${role.type}: ${role.how})` : ""}`, r.ok);
     }
     if (mode === "partfiles" || unpacked > 0) {
       setLines((l) => [...l, { text: U.reading, ok: null }]);

@@ -12,7 +12,7 @@ import { autoFixPlan } from "./plan-autofix.ts";
 import { normalizePlan, PLAN_SYSTEM, PlanOutput, PlanValidationError, validatePlan, type CapabilityInput, type PlanAddendumSummary, type PlanProblem, type PlanResult, type RequirementInput } from "./plan.ts";
 
 export const PLAN_REVISE_PROMPT_VERSION = "plan-revise-v1";
-export const PLAN_ADDENDUM_PROMPT_VERSION = "plan-addendum-v1";
+export const PLAN_ADDENDUM_PROMPT_VERSION = "plan-addendum-v2";
 const MAX_REPAIR_ROUNDS = 2;
 type Task = PlanOutput["tasks"][number];
 
@@ -35,7 +35,7 @@ export type PlanRevision = z.infer<typeof PlanRevision>;
 
 /** An addendum: the revision that gets a stalled design moving again, with every problem and how it is solved. */
 export const PlanAddendum = PlanRevision.extend({
-  remaining: z.string().describe("For the owner, in plain words: what is left to do to finish the design, in the order it will happen"),
+  remaining: z.string().describe("For the owner, in plain words: what is left to do to finish the design, in the order it will happen: one item per line, each line one action (who does what), no numbering"),
   problems: z.array(z.object({
     problem: z.string().describe("What is stuck or wrong, in plain words"),
     cause: z.string().describe("Why it happened, as far as the situation shows"),

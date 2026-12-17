@@ -168,7 +168,7 @@ test("an addendum keeps finished tasks, gives stuck ones a way forward, and list
     notes: ["The last run stopped: Nothing more can run without your input."],
   };
   const r = await revisePlan(prev, reqs, new OfflineModel(), { changes: [], addendum: situation });
-  assert.equal(r.promptVersion, "plan-addendum-v1");
+  assert.equal(r.promptVersion, "plan-addendum-v2");
   assert.deepEqual(r.revision?.changed, ["power-budget"], "only the stuck task changes");
   assert.match(r.tasks.find((t) => t.key === "power-budget")!.description ?? "", /Way forward/);
   assert.deepEqual(r.tasks.find((t) => t.key === "architecture"), first.tasks.find((t) => t.key === "architecture"), "the finished task is kept as it is");

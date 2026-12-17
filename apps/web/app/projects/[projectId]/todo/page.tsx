@@ -10,6 +10,9 @@ import { setFileTask } from "./actions";
 import { getLocale } from "@/lib/i18n";
 import { questionsWords } from "@/lib/questions-words";
 import { localeTag } from "@/lib/plan-card-words";
+import { OpenTodoUpload, TodoUpload } from "@/components/TodoUpload";
+import { matchUnplacedFiles } from "@/lib/part-file-match";
+import { partFileRole } from "@/lib/reference-kinds";
 
 
 const SEARCH: Record<string, string> = { datasheet: "datasheet pdf", "3d_model": "STEP 3D model download", drawing: "mechanical drawing pdf", other: "" };
@@ -35,7 +38,12 @@ export default async function TodoPage({ params, searchParams }: {
   ]);
   if (!project) notFound();
   const canEdit = me?.role === "owner" || me?.role === "engineer";
-  if (canEdit) await refreshFileTasks(supabase, projectId);
+  if (canEdit) { await matchUnplacedFiles(supabase, projectId).catch(() => []); await refreshFileTasks(supabase, projectId); }
+  // The receipt: every part file uploaded lately, what it was taken as, and the part it went to (or why none).
+  const since = new Date(Date.now() - 30 * 86_400_000).toISOString();
+  const { data: recent } = await supabase.from("project_references").select("id, filename, kind, identify_note, identified_at, part_id, created_at, project_parts(mpn)")
+    .eq("project_id", projectId).in("kind", ["datasheet", "model_3d", "drawing", "other"]).gte("created_at", since).order("created_at", { ascending: false }).limit(40);
+  const received = (recent ?? []).filter((r) => r.kind !== "other" || /\.(kicad_sym|kicad_mod)$/i.test(r.filename));
   const { data: rows } = await supabase.from("owner_file_tasks").select("id, kind, mpn, manufacturer, title, why, where_to_look, status, created_at, closed_at, tasks(title)")
     .eq("project_id", projectId).order("created_at");
   const open = (rows ?? []).filter((r) => r.status === "open");
@@ -54,6 +62,23 @@ export default async function TodoPage({ params, searchParams }: {
       </div>
       <Banner error={error} notice={notice} />
       <p className="lead no-print">{T.todoLead[0]}<Link href={`/projects/${projectId}/inputs`}>{T.inputs}</Link>{T.todoLead[1]}</p>
+      {canEdit && <div className="no-print"><TodoUpload projectId={projectId} label={T.uploadOn} title={T.uploadTitle} hint={T.uploadHint} close={T.closeDialog} /></div>}
+
+      {received.length > 0 && (
+        <section className="card no-print todo-received" data-testid="todo-received">
+          <h2>{T.received}</h2>
+          <p className="small muted">{T.receivedLead}</p>
+          <ul className="plain">{received.map((r) => {
+            const role = partFileRole(r.filename);
+            const mpn = (r.project_parts as unknown as { mpn: string } | null)?.mpn;
+            return (
+              <li key={r.id}><span className="mono">{r.filename}</span> <span className="pill small">{role.type}</span>{" "}
+                <span className={mpn ? "small" : r.identified_at ? "small warn-text" : "small muted"}>
+                  {mpn ? T.usedFor(mpn, role.how) : r.identified_at ? T.noMatch(r.identify_note ?? "") : T.waitingRead}</span></li>
+            );
+          })}</ul>
+        </section>
+      )}
 
       {open.length === 0 && <p className="card">{T.nothing}</p>}
       <ol className="todo-list" data-testid="todo-list">
@@ -75,7 +100,7 @@ export default async function TodoPage({ params, searchParams }: {
                 <div className="todo-assign">{T.assignedTo}<span className="todo-line" />{T.doneOn}<span className="todo-line short" /></div>
                 <div className="row tight wrap no-print">
                   {r.mpn && <a className="btn btn-small" href={`https://www.google.com/search?q=${q}`} target="_blank" rel="noreferrer">{T.searchWeb}</a>}
-                  <Link className="btn btn-small" href={`/projects/${projectId}/inputs`}>{T.uploadOn}</Link>
+                  {canEdit ? <OpenTodoUpload label={T.uploadOn} /> : <Link className="btn btn-small" href={`/projects/${projectId}/inputs`}>{T.uploadOn}</Link>}
                   {canEdit && <form action={setFileTask.bind(null, projectId, r.id, "done")}><SubmitButton variant="secondary">{T.done}</SubmitButton></form>}
                   {canEdit && <form action={setFileTask.bind(null, projectId, r.id, "not_needed")}><SubmitButton variant="secondary">{T.notNeeded}</SubmitButton></form>}
                 </div>
