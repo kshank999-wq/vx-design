@@ -24,10 +24,11 @@ import zipfile
 from pathlib import Path
 from typing import Callable
 
-PACK_VERSION = "2"  # raise when the requirements below change: the pack is set up again
+PACK_VERSION = "3"  # raise when the requirements below change: the pack is set up again
 KICAD_MAJOR = 10    # the engine is written for KiCad 10's files and pcbnew
 # The same versions as the Docker engineering worker (services/engineering/Dockerfile and Dockerfile.worker).
-REQUIREMENTS = ["kikit==1.8.1", "shapely==2.2.0", "gerbonara==1.6.3"]
+# KiCad 10 on Windows ships Python 3.11; gerbonara 1.6 needs 3.12, so 3.11 takes 1.5.0 (same LayerStack API).
+REQUIREMENTS = ["kikit==1.8.1", "shapely==2.2.0", "gerbonara==1.6.3; python_version >= '3.12'", "gerbonara==1.5.0; python_version < '3.12'"]
 ENCLOSURE_REQUIREMENTS = ["cadquery==2.8.0"]
 FREEROUTING_VERSION = "2.5.0"
 FREEROUTING_SHA1 = "a9133705bd3f589ddcaa2acce4dbcfd2cd8ac640"
