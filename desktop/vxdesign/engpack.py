@@ -24,9 +24,10 @@ import zipfile
 from pathlib import Path
 from typing import Callable
 
-PACK_VERSION = "1"  # raise when the requirements below change: the pack is set up again
+PACK_VERSION = "2"  # raise when the requirements below change: the pack is set up again
 KICAD_MAJOR = 10    # the engine is written for KiCad 10's files and pcbnew
-REQUIREMENTS = ["kikit==1.8.1", "shapely==2.2.0"]
+# The same versions as the Docker engineering worker (services/engineering/Dockerfile and Dockerfile.worker).
+REQUIREMENTS = ["kikit==1.8.1", "shapely==2.2.0", "gerbonara==1.6.3"]
 ENCLOSURE_REQUIREMENTS = ["cadquery==2.8.0"]
 FREEROUTING_VERSION = "2.5.0"
 FREEROUTING_SHA1 = "a9133705bd3f589ddcaa2acce4dbcfd2cd8ac640"
@@ -244,7 +245,7 @@ class EngineeringPack:
         r = self._run(engine_command(lay["python"], "version"), 300, env)
         if r.returncode != 0:
             raise PackError(f"the KiCad automation did not start: {(r.stderr or r.stdout).strip()[-400:]}")
-        for module in ("pcbnew", "kikit", "shapely"):
+        for module in ("pcbnew", "kikit", "shapely", "gerbonara"):
             if not self._imports(kicad, module):
                 raise PackError(f"KiCad's Python cannot load {module}")
         j = self._run([str(self.java()), "-version"], 120)
