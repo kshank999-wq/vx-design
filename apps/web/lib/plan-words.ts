@@ -37,10 +37,10 @@ export const en = {
   kind: { new: "new", changed: "changed", "taken out": "taken out" } as Record<string, string>,
   noChanges: "No changes since the first plan.",
 
-  // The way forward (a plan addendum, e.g. v12B)
-  wayForward: "Plan the way forward",
-  wayForwardWorking: "Writing the way forward…",
-  wayForwardWhy: (v: string, next: string) => `Stuck, or not sure what is left? This reads where plan ${v} stands, lists what is left to do and every problem with how to solve it, and writes an addendum: plan ${next}. Finished steps stay as they are, and nothing changes until you approve it.`,
+  // Revise and Update Plan (a plan addendum, e.g. v12B)
+  wayForward: "Revise and Update Plan",
+  wayForwardWorking: "Revising and updating the plan…",
+  wayForwardWhy: (v: string, next: string) => `Stuck, answered questions, or not sure what is left? This reads where plan ${v} stands, lists what is left to do and every problem with how to solve it, and writes an addendum: plan ${next}. Finished steps stay as they are, and nothing changes until you approve it.`,
   addendumOf: (v: number) => `An addendum to plan v${v}: it continues that plan from where the design stands; it does not start over.`,
   whatsLeft: "What's left",
   problemsTitle: "Problems and how to solve them",
@@ -211,8 +211,8 @@ const fr: PlanWords = {
   kind: { new: "nouvelle", changed: "modifiée", "taken out": "retirée" },
   noChanges: "Aucun changement depuis le premier plan.",
 
-  wayForward: "Planifier la suite",
-  wayForwardWorking: "Rédaction de la suite…",
+  wayForward: "Réviser et mettre à jour le plan",
+  wayForwardWorking: "Révision et mise à jour du plan…",
   wayForwardWhy: (v, next) => `Bloqué, ou pas sûr de ce qui reste ? Ceci lit où en est le plan ${v}, liste ce qui reste à faire et chaque problème avec sa solution, et rédige un addenda : le plan ${next}. Les étapes terminées restent telles quelles, et rien ne change avant votre approbation.`,
   addendumOf: (v) => `Un addenda au plan v${v} : il poursuit ce plan à partir de l'état de la conception ; il ne repart pas de zéro.`,
   whatsLeft: "Ce qui reste",

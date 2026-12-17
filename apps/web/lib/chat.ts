@@ -41,7 +41,7 @@ export async function askAndPost(supabase: Supabase, userId: string, projectId: 
     }
     if (paused.length) paused = [...new Set(paused)];
   }
-  // What the member asked the chat to do (pause, stop, start again, plan the way forward...), with their own permissions.
+  // What the member asked the chat to do (pause, stop, start again, revise and update the plan...), with their own permissions.
   const done: ActionResult[] = reply?.actions?.length ? await runChatActions(supabase, projectId, reply.actions) : [];
   const doneText = done.length ? `\n\n${done.map((d) => `${d.ok ? "✓" : "✗"} ${d.text}`).join("\n")}` : "";
   const body = reply ? reply.answer + doneText + (paused.length ? "\n\n(I have paused the work so nothing more is built on the old plan. Press \"Yes, update the plan\" to draft it, or \"No, carry on\" to resume.)" : "") : failed!;

@@ -303,7 +303,7 @@ try {
   const wf = page.getByTestId("way-forward");
   await wf.waitFor();
   assert.match(await wf.innerText(), /writes an addendum: plan v1B/);
-  await wf.getByRole("button", { name: "Plan the way forward" }).click();
+  await wf.getByRole("button", { name: "Revise and Update Plan" }).click();
   await page.waitForURL(/\/plan\?/, { timeout: 120_000 });
   await expectNoError(page);
   await page.getByRole("heading", { name: /Plan v1B/ }).waitFor();
@@ -326,7 +326,7 @@ try {
   assert.ok(doneBefore > 0, "some steps were finished before the addendum");
   assert.match(await page.locator("main").innerText(), new RegExp(`\\d+ steps · ${doneBefore} done`), "the draft shows the finished steps it keeps as done");
   assert.match(add, /needs a worker or tool set up/, "a missing design computer is a tools problem");
-  console.log(`✓ "Plan the way forward" made plan v1B: what's left, ${addPlan.generator.addendum.problems.length} problem(s) with solutions, finished steps kept`);
+  console.log(`✓ "Revise and Update Plan" made plan v1B: what's left, ${addPlan.generator.addendum.problems.length} problem(s) with solutions, finished steps kept`);
 
   await kill(b);
   console.log("\nG2 end-to-end flow passed.");

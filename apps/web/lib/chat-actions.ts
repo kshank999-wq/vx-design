@@ -7,7 +7,7 @@ type Supabase = Awaited<ReturnType<typeof createClient>>;
 
 /**
  * What the chat can do in the workflow when the member asks for it: pause, resume, stop everything, start again, cancel
- * the plan being written, plan the way forward, update the plan with what changed, try a step again, put a step on hold,
+ * the plan being written, revise and update the plan, update the plan with what changed, try a step again, put a step on hold,
  * or give a step guidance. Each runs with the member's own permissions (the database refuses what their role may not do),
  * exactly as the buttons on the pages do. Approvals stay with the Approve / Send back buttons.
  */
@@ -78,7 +78,7 @@ async function requestPlan(supabase: Supabase, projectId: string, mode: "addendu
   const { error } = await supabase.rpc("request_plan", { p_project: projectId, p_payload: built.request });
   if (error) return { kind, ok: false, text: `Could not ask for the plan: ${error.message}` };
   return { kind, ok: true, text: mode === "addendum"
-    ? `Asked a worker to write the way forward from plan v${built.stand?.situation.of_version ?? ""}; the plan page shows its progress and links to it when it is ready.`
+    ? `Asked a worker to revise and update plan v${built.stand?.situation.of_version ?? ""}; the plan page shows its progress and links to it when it is ready.`
     : `Asked a worker to update plan v${built.previous?.version ?? ""} with what changed; the plan page links to the new version when it is ready.` };
 }
 
@@ -143,7 +143,7 @@ export function offlineActions(question: string): ChatAction[] {
   const one = (kind: ChatAction["kind"]): ChatAction[] => [{ kind, task_key: null, note: null }];
   if (/\bstop everything\b/.test(q)) return one("stop_everything");
   if (/\bcancel (the )?plan\b/.test(q)) return one("cancel_plan");
-  if (/\bplan the way forward\b/.test(q)) return one("plan_way_forward");
+  if (/\b(plan the way forward|revise and update (the )?plan)\b/.test(q)) return one("plan_way_forward");
   if (/^\s*(please\s+)?pause\b/.test(q)) return one("pause_work");
   if (/^\s*(please\s+)?(resume|carry on)\b/.test(q)) return one("resume_work");
   if (/\b(start (it )?again|restart)\b/.test(q)) return one("start_again");

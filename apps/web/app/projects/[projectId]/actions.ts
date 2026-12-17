@@ -80,7 +80,7 @@ export async function createPlan(projectId: string, from?: string, mode?: "revis
     if (error) fail(path, error);
     revalidatePath(path.split("?")[0]!);
     redirect(`${path}&notice=${encodeURIComponent(stand
-      ? `Writing the way forward from plan ${addendumName}: a worker is working out what is left and how each hold-up is solved. This page updates by itself and links to the addendum when it is ready (usually a few minutes).`
+      ? `Revising and updating plan ${addendumName}: a worker is working out what is left and how each hold-up is solved. This page updates by itself and links to the addendum when it is ready (usually a few minutes).`
       : previous
       ? `Updating plan v${previous.version} with what changed: a worker is revising it. This page updates by itself and links to the new version when it is ready (usually a few minutes).`
       : `Planning ${active.length} requirements: a worker is generating the plan. This page updates by itself and links to the plan when it is ready (usually 5 to 15 minutes).`)}`);
@@ -108,7 +108,7 @@ export async function createPlan(projectId: string, from?: string, mode?: "revis
   if (stand && from === "plan") {
     // The way forward is read on the plan page itself: what is left, each problem with its solution, then approve.
     const { data: made } = await supabase.from("plans").select("version, label").eq("id", planId).maybeSingle();
-    redirect(`/projects/${projectId}/plan?notice=${encodeURIComponent(`Plan v${made?.label ?? made?.version} is the way forward from plan ${addendumName}: read what is left and how each problem is solved, then approve it to carry on. Finished steps are kept.`)}`);
+    redirect(`/projects/${projectId}/plan?notice=${encodeURIComponent(`Plan v${made?.label ?? made?.version} is the revised and updated plan ${addendumName}: read what is left and how each problem is solved, then approve it to carry on. Finished steps are kept.`)}`);
   }
   redirect(`/projects/${projectId}/plans/${planId}`);
 }

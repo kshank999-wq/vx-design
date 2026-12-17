@@ -53,7 +53,7 @@ export const en = {
   dockLabel: "Chat with the design agent",
   fullChat: "Full chat",
   closeChat: "Close the chat",
-  dockIntro: "Ask anything, ask what is wrong, or tell it what to do: pause, stop everything, start again, plan the way forward, try a step again.",
+  dockIntro: "Ask anything, ask what is wrong, or tell it what to do: pause, stop everything, start again, revise and update the plan, try a step again.",
   noMessages: "No messages yet.",
   askAgent: "Ask the design agent",
 
@@ -213,7 +213,7 @@ const fr: WorkspaceWords = {
   dockLabel: "Discuter avec l'agent de conception",
   fullChat: "Discussion complète",
   closeChat: "Fermer la discussion",
-  dockIntro: "Posez une question, demandez ce qui ne va pas, ou dites-lui quoi faire : pause, tout arrêter, relancer, planifier la suite, réessayer une étape.",
+  dockIntro: "Posez une question, demandez ce qui ne va pas, ou dites-lui quoi faire : pause, tout arrêter, relancer, réviser et mettre à jour le plan, réessayer une étape.",
   noMessages: "Aucun message pour l'instant.",
   askAgent: "Demander à l'agent de conception",
 

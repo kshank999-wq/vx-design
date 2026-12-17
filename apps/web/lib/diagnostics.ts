@@ -92,7 +92,7 @@ export async function diagnose(supabase: Supabase, projectId: string): Promise<D
     + "Fix: start the workers (Docker Desktop on the design computer, or the VX Design app); waiting work starts by itself when they connect.");
   let planRequest: Diagnosis["planRequest"] = null;
   if (pr) {
-    const what = pr.addendum ? `the way forward from plan v${pr.addendum}` : pr.revise ? `an update of plan v${pr.revise}` : "a new plan";
+    const what = pr.addendum ? `a revised and updated plan v${pr.addendum}` : pr.revise ? `an update of plan v${pr.revise}` : "a new plan";
     planRequest = { status: pr.status as string, age: span(Date.now() - new Date(pr.created_at as string).getTime()), worker: (pr.claimed_by as string | null) ?? null, what };
     const waited = Date.now() - new Date(pr.created_at as string).getTime();
     if (pr.status === "queued" && waited > 3 * 60_000)

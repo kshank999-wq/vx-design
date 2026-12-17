@@ -3,7 +3,7 @@ import type { PlanWords } from "@/lib/plan-words";
 type Problem = { problem: string; cause: string; solution: string; who: string; task_keys: string[] };
 export type AddendumInfo = { of_version: number; remaining: string; problems: Problem[] };
 
-/** The addendum part of a plan made by "Plan the way forward": what is left, and each problem with its cause and solution. */
+/** The addendum part of a plan made by "Revise and Update Plan": what is left, and each problem with its cause and solution. */
 export function PlanAddendum({ a, P, stepHref }: { a: AddendumInfo; P: PlanWords; stepHref: (key: string) => string }) {
   return (
     <section className="card" data-testid="plan-addendum">

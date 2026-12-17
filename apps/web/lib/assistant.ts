@@ -132,7 +132,7 @@ export const AssistantAnswer = z.object({
   discrepancies: z.array(z.string())
     .describe("Where the plan's task briefs or requirements disagree with the member's new information, the concept look or the mock-ups, one short line each naming the task or requirement. Empty if none."),
   actions: z.array(ChatAction)
-    .describe("Things to do in the workflow now, only when the member asks for them in this message (e.g. 'pause', 'stop everything', 'start it again', 'plan the way forward', 'try step X again'). Empty otherwise."),
+    .describe("Things to do in the workflow now, only when the member asks for them in this message (e.g. 'pause', 'stop everything', 'start it again', 'revise and update the plan', 'try step X again'). Empty otherwise."),
 });
 export type AssistantAnswer = z.infer<typeof AssistantAnswer>;
 
@@ -145,8 +145,8 @@ Explain engineering results in terms a product owner understands, and keep answe
 
 You can act on the workflow when the member asks you to, by listing it in actions: pause_work, resume_work, stop_everything
 (cancels every run and the plan being written; finished work is kept), start_again (continues the last run, or starts a new
-one with the same limits), cancel_plan (the plan being written), plan_way_forward (a worker writes the addendum from where the
-design stands), update_plan (a worker revises the plan with what changed), retry_step, hold_step and step_guidance (with
+one with the same limits), cancel_plan (the plan being written), plan_way_forward (the "Revise and Update Plan" button: a worker writes the addendum from where the
+design stands, with the owner's answers), update_plan (a worker revises the plan with what changed), retry_step, hold_step and step_guidance (with
 task_key from TASKS, and the member's words in note). Only list an action the member asked for in this message, never on
 your own; if a request is unclear, ask instead. Say in the answer what you are doing; the result of each action is added
 below your answer. Approvals are made with the Approve / Send back buttons, not by you; point to them when asked.
