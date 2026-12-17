@@ -10,6 +10,7 @@
  * Routing is not bit-for-bit reproducible, so the files that passed DRC are stashed in the same
  * step that checked them; a resumed attempt registers those exact files instead of rebuilding.
  */
+import { preparePartLibrary } from "../part-library.ts";
 import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -62,6 +63,11 @@ export function pcbExecutor(tools: EngineeringTools): Executor {
     async run(ctx: ExecutorContext): Promise<ExecutorResult> {
       const { task, db } = ctx;
       const work = await mkdtemp(join(tmpdir(), `vx-pcb-${ctx.exec.id.slice(0, 8)}-`));
+      // The makers' KiCad symbols and footprints the owner uploaded: a library the engine reads next to KiCad's own.
+      const partLib = await preparePartLibrary(db, task.project_id, join(work, "partlib"))
+        .catch(async (e) => { await ctx.log(`the uploaded KiCad files could not be used: ${(e as Error).message}`, {}, "warn"); return null; });
+      const eng: EngineeringTools = partLib ? { ...tools, env: { VX_PART_LIB_DIR: partLib.dir } } : tools;
+      if (partLib) await ctx.log(`using the makers' KiCad files for ${partLib.parts.map((p) => p.mpn).join(", ")}`);
       try {
         const context = await ctx.step("context", async () => {
           // A board built over several tasks: its latest design. Otherwise the nearest upstream design.
@@ -72,7 +78,7 @@ export function pcbExecutor(tools: EngineeringTools): Executor {
           const circuit = parsed.data;
           const [project, reqs, upstream, notes, fp] = await Promise.all([
             db.project(task.project_id), db.taskRequirements(task.id), db.upstreamOutputs(task.id), db.reviewNotes(task.id),
-            footprints(tools, circuit),
+            footprints(eng, circuit),
           ]);
           const input: LayoutInput = {
             projectContext: `${project.name}${project.description ? `: ${project.description}` : ""}`,
@@ -170,7 +176,7 @@ export function pcbExecutor(tools: EngineeringTools): Executor {
               async (layout, round): Promise<LayoutCheck> => {
                 lastLayout = layout;
                 const dir = join(work, `round-${round}`);
-                const result = await buildLayout(tools, input.circuit, layout, dir, local);
+                const result = await buildLayout(eng, input.circuit, layout, dir, local);
                 builds.set(round, { dir, result });
                 return toLayoutCheck(result);
               },

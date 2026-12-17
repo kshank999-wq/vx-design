@@ -18,6 +18,43 @@ from .sexpr import Sym, child, children, head, parse, walk
 SYMBOL_DIR = Path(os.environ.get("KICAD_SYMBOL_DIR", "/usr/share/kicad/symbols"))
 FOOTPRINT_DIR = Path(os.environ.get("KICAD_FOOTPRINT_DIR", "/usr/share/kicad/footprints"))
 INDEX_CACHE = Path(os.environ.get("VX_LIB_INDEX", "/tmp/vx-kicad-lib-index.json"))
+# The project's own part library (the makers' KiCad symbols and footprints the owner uploaded), set per run by the worker:
+# VX_Parts.kicad_sym, VX_Parts.pretty/ and 3dmodels/ (the makers' STEP models, which the footprints point to).
+PART_LIB = "VX_Parts"
+
+
+def part_lib_dir() -> Path | None:
+    d = os.environ.get("VX_PART_LIB_DIR")
+    return Path(d) if d else None
+
+
+def is_project_lib(lib: str) -> bool:
+    return part_lib_dir() is not None and lib == PART_LIB
+
+
+def symbol_lib_file(lib: str) -> Path:
+    return part_lib_dir() / f"{lib}.kicad_sym" if is_project_lib(lib) else SYMBOL_DIR / f"{lib}.kicad_sym"
+
+
+def footprint_lib_dir(lib: str) -> Path:
+    return part_lib_dir() / f"{lib}.pretty" if is_project_lib(lib) else FOOTPRINT_DIR / f"{lib}.pretty"
+
+
+def copy_project_lib(out_dir: Path, used: set[str]) -> list[str]:
+    """Copies the project's part library into a KiCad project (when the design uses it); returns the files, project-relative."""
+    import shutil
+    root = part_lib_dir()
+    if root is None or PART_LIB not in used:
+        return []
+    files: list[str] = []
+    for rel in [f"{PART_LIB}.kicad_sym"] + [f"{PART_LIB}.pretty/{p.name}" for p in sorted((root / f"{PART_LIB}.pretty").glob("*.kicad_mod"))] \
+            + [f"3dmodels/{p.name}" for p in sorted((root / "3dmodels").glob("*"))]:
+        src = root / rel
+        if src.is_file():
+            (out_dir / rel).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(src, out_dir / rel)
+            files.append(rel)
+    return files
 
 _TOP_SYMBOL = re.compile(r'^\t\(symbol "([^"]+)"', re.M)
 _PAD = re.compile(r'\(pad "([^"]*)"')
@@ -73,7 +110,7 @@ class Library:
             try:
                 data = json.loads(INDEX_CACHE.read_text())
                 if data.get("stamp") == stamp:
-                    return data
+                    return self._with_project_lib(data)
             except (OSError, ValueError):
                 pass
         symbols = {p.stem: sorted(_TOP_SYMBOL.findall(p.read_text(encoding="utf-8")))
@@ -85,7 +122,18 @@ class Library:
             INDEX_CACHE.write_text(json.dumps(data))
         except OSError:
             pass
-        return data
+        return self._with_project_lib(data)
+
+    def _with_project_lib(self, data: dict) -> dict:
+        """The cached index of the installed libraries plus the project's part library (never cached: it is per project)."""
+        root = part_lib_dir()
+        if root is None:
+            return data
+        sym = root / f"{PART_LIB}.kicad_sym"
+        fps = root / f"{PART_LIB}.pretty"
+        return {**data,
+                "symbols": {**data["symbols"], **({PART_LIB: sorted(_TOP_SYMBOL.findall(sym.read_text(encoding="utf-8")))} if sym.exists() else {})},
+                "footprints": {**data["footprints"], **({PART_LIB: sorted(f.stem for f in fps.glob("*.kicad_mod"))} if fps.is_dir() else {})}}
 
     def has_symbol(self, lib_id: str) -> bool:
         lib, _, name = lib_id.partition(":")
@@ -114,7 +162,8 @@ class Library:
 
     def _lib(self, name: str) -> list:
         if name not in self._parsed:
-            self._parsed[name] = parse((self.symbol_dir / f"{name}.kicad_sym").read_text(encoding="utf-8"))
+            path = symbol_lib_file(name) if is_project_lib(name) else self.symbol_dir / f"{name}.kicad_sym"
+            self._parsed[name] = parse(path.read_text(encoding="utf-8"))
         return self._parsed[name]
 
     def _raw(self, lib: str, name: str) -> list:
@@ -183,7 +232,8 @@ class Library:
 
     def footprint_pads(self, fp_id: str) -> set[str]:
         lib, name = fp_id.split(":", 1)
-        text = (self.footprint_dir / f"{lib}.pretty" / f"{name}.kicad_mod").read_text(encoding="utf-8")
+        folder = footprint_lib_dir(lib) if is_project_lib(lib) else self.footprint_dir / f"{lib}.pretty"
+        text = (folder / f"{name}.kicad_mod").read_text(encoding="utf-8")
         return {p for p in _PAD.findall(text) if p}
 
 

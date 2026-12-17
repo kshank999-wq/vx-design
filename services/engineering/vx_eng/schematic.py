@@ -18,7 +18,7 @@ from pathlib import Path
 
 from . import __version__
 from .circuit import Circuit
-from .library import FOOTPRINT_DIR, Library
+from .library import FOOTPRINT_DIR, Library, copy_project_lib, footprint_lib_dir, is_project_lib
 from .sexpr import Sym, dumps
 
 SCH_VERSION = 20251024  # KiCad 10 schematic format
@@ -39,7 +39,7 @@ def _footprint_excluded_from_bom(footprint: str | None) -> bool:
         return False
     if footprint not in _BOM_EXCLUDED:
         lib, name = footprint.split(":", 1)
-        path = FOOTPRINT_DIR / f"{lib}.pretty" / f"{name}.kicad_mod"
+        path = footprint_lib_dir(lib) / f"{name}.kicad_mod"
         try:
             text = path.read_text(errors="replace")
             import re
@@ -228,9 +228,13 @@ def _write_project(out_dir: Path, name: str, circuit: Circuit, root: str) -> Non
         "sheets": [[root, "Root"]],
         "text_variables": {},
     }, indent=2) + "\n")
+    # The makers' symbols and footprints the owner uploaded travel inside the project (${KIPRJMOD}), so it opens anywhere.
+    sym_uri = lambda n: f"${{KIPRJMOD}}/{n}.kicad_sym" if is_project_lib(n) else f"${{KICAD10_SYMBOL_DIR}}/{n}.kicad_sym"
+    fp_uri = lambda n: f"${{KIPRJMOD}}/{n}.pretty" if is_project_lib(n) else f"${{KICAD10_FOOTPRINT_DIR}}/{n}.pretty"
     (out_dir / "sym-lib-table").write_text("(sym_lib_table\n  (version 7)\n" + "".join(
-        f'  (lib (name "{n}") (type "KiCad") (uri "${{KICAD10_SYMBOL_DIR}}/{n}.kicad_sym") (options "") (descr ""))\n'
+        f'  (lib (name "{n}") (type "KiCad") (uri "{sym_uri(n)}") (options "") (descr ""))\n'
         for n in sym_libs) + ")\n")
     (out_dir / "fp-lib-table").write_text("(fp_lib_table\n  (version 7)\n" + "".join(
-        f'  (lib (name "{n}") (type "KiCad") (uri "${{KICAD10_FOOTPRINT_DIR}}/{n}.pretty") (options "") (descr ""))\n'
+        f'  (lib (name "{n}") (type "KiCad") (uri "{fp_uri(n)}") (options "") (descr ""))\n'
         for n in fp_libs) + ")\n")
+    copy_project_lib(out_dir, set(sym_libs) | set(fp_libs))

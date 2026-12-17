@@ -29,7 +29,7 @@ from typing import Any
 from . import kicad
 from .circuit import Circuit
 from .fab import DEFAULT_PROFILE, PROFILES, FabProfile, apply_to_board, project_settings
-from .library import FOOTPRINT_DIR
+from .library import FOOTPRINT_DIR, footprint_lib_dir
 from .sexpr import child, children, parse
 
 ORIGIN_MM = (100.0, 100.0)          # board top-left corner on the KiCad page; layout coordinates are relative to it
@@ -109,7 +109,7 @@ def _pcbnew():
 def load_footprint(fp_id: str):
     pcbnew = _pcbnew()
     lib, name = fp_id.split(":", 1)
-    fp = pcbnew.FootprintLoad(str(FOOTPRINT_DIR / f"{lib}.pretty"), name)
+    fp = pcbnew.FootprintLoad(str(footprint_lib_dir(lib)), name)
     if fp is None:
         raise ValueError(f"footprint {fp_id} not found")
     fp.SetFPID(pcbnew.LIB_ID(lib, name))

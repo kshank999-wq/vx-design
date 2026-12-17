@@ -61,7 +61,7 @@ const RULES: Record<string, Rule> = {
   testProcedures: { args: ["project"] }, addTestProcedure: { args: ["project"] }, requirementVerification: { args: ["project"] },
   boardJson: { args: ["task"] }, upstreamJson: { args: ["task"] }, registerPartModel: { obj: { projectId: "project" } },
   verifiedModels: { args: ["project"] }, taskRunSpend: { args: ["task", "run"] }, aiSpendProblem: { args: ["project"] },
-  priorWorkAudits: { args: ["project"] }, priorWorkReferences: { args: ["project"] }, projectParts: { args: ["project"] },
+  priorWorkAudits: { args: ["project"] }, priorWorkReferences: { args: ["project"] }, projectParts: { args: ["project"] }, partLibraryFiles: { args: ["project"] },
   latestCommitted: { args: ["project"] }, projectRequirements: { args: ["project"] },
   scanStatus: { args: ["paths"] }, scanStatusIn: { args: ["bucketPath"] }, downloadFrom: { args: ["bucketPath"] },
   // harmless shared reads

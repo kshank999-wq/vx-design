@@ -49,6 +49,8 @@ export interface CircuitInput {
   acceptanceTests: BriefAcceptanceTest[];
   upstream: BriefUpstream[];
   reviewNotes: string[];
+  /** The makers' own KiCad symbols and footprints the owner supplied (the project's part library), as instructions. */
+  partLibrary?: string | null;
   /** The board this circuit is part of, and its design so far (from the board's earlier schematic tasks). */
   board?: { name: string; base: { taskKey: string; design: CircuitDesign } | null; power: { taskKey: string; summary: string } | null } | null;
 }
@@ -60,7 +62,8 @@ export function keptPartProblems(base: CircuitDesign, next: CircuitDesign): stri
   for (const c of base.components) {
     const n = now.get(c.ref);
     if (!n) out.push(`${c.ref} (${c.value}, ${c.purpose}) from the board's earlier design is missing; keep every earlier part with the same ref`);
-    else if (n.symbol !== c.symbol || n.footprint !== c.footprint) {
+    // Switching a part to the maker's own symbol and footprint (the project's part library) is the one allowed change.
+    else if ((n.symbol !== c.symbol || n.footprint !== c.footprint) && !(n.symbol.startsWith("VX_Parts:") || n.footprint.startsWith("VX_Parts:"))) {
       out.push(`${c.ref} changed from ${c.symbol} / ${c.footprint} to ${n.symbol} / ${n.footprint}; keep the earlier parts as they are`);
     }
   }
@@ -124,7 +127,9 @@ export function renderCircuitPrompt(input: CircuitInput): string {
       : "It is the first circuit on this board: include the board's connectors and supply input.") +
     (b.power ? `\n\nThe board's power tree (from ${b.power.taskKey}); implement its rails, regulators and protection as specified:\n${b.power.summary}` : "");
   return `Project: ${input.projectContext}\n\nTask: ${input.task.title} (${input.task.key})\n${input.task.description ?? ""}\n\n` +
-    `Requirements:\n${reqs}\n\nAcceptance tests:\n${tests}\n\nUpstream outputs:\n${upstream}${notes}${board}\n\n` +
+    `Requirements:\n${reqs}\n\nAcceptance tests:\n${tests}\n\nUpstream outputs:\n${upstream}${notes}${board}` +
+    (input.partLibrary ? `\n\n${input.partLibrary}\nThis holds even where the board's design so far used a generic symbol or footprint for one of these ` +
+      "parts: switch it to the maker's and reconnect its nets by the maker's pin names." : "") + "\n\n" +
     (b?.base ? "Design the circuit and return the complete board." : "Design the circuit.");
 }
 

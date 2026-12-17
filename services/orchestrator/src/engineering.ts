@@ -12,6 +12,8 @@ export interface EngineeringTools {
   /** Directory containing the vx_eng package. */
   dir: string;
   versions: { vx_eng: string; kicad: string };
+  /** Extra environment for the engine (VX_PART_LIB_DIR: the project's part library for this run). */
+  env?: Record<string, string>;
 }
 
 interface Problem { code: string; message: string; suggestions?: string[] }
@@ -41,9 +43,9 @@ export interface BuildResult {
   files?: Record<"project_zip" | "schematic" | "erc_report" | "netlist" | "pdf" | "svg" | "bom", string>;
 }
 
-function call(tools: Pick<EngineeringTools, "python" | "dir">, args: string[], stdin?: string, timeoutMs = 600_000): Promise<unknown> {
+function call(tools: Pick<EngineeringTools, "python" | "dir" | "env">, args: string[], stdin?: string, timeoutMs = 600_000): Promise<unknown> {
   return new Promise((resolve, reject) => {
-    const child = spawn(tools.python, ["-m", "vx_eng", ...args], { cwd: tools.dir, env: { ...process.env, PYTHONPATH: tools.dir } });
+    const child = spawn(tools.python, ["-m", "vx_eng", ...args], { cwd: tools.dir, env: { ...process.env, ...(tools.env ?? {}), PYTHONPATH: tools.dir } });
     let out = "";
     let err = "";
     const timer = setTimeout(() => { child.kill("SIGKILL"); reject(new Error(`vx_eng ${args[0]} timed out`)); }, timeoutMs);

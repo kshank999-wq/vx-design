@@ -6,6 +6,7 @@
  *   context -> design (model + repair loop against library checks and ERC) -> evidence (datasheets)
  *   -> store (deterministic rebuild, upload)
  */
+import { partLibraryNote, preparePartLibrary } from "../part-library.ts";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -58,6 +59,11 @@ export function schematicExecutor(tools: EngineeringTools): Executor {
     async run(ctx: ExecutorContext): Promise<ExecutorResult> {
       const { task, db } = ctx;
       const work = await mkdtemp(join(tmpdir(), `vx-sch-${ctx.exec.id.slice(0, 8)}-`));
+      // The makers' KiCad symbols and footprints the owner uploaded: a library the engine reads next to KiCad's own.
+      const partLib = await preparePartLibrary(db, task.project_id, join(work, "partlib"))
+        .catch(async (e) => { await ctx.log(`the uploaded KiCad files could not be used: ${(e as Error).message}`, {}, "warn"); return null; });
+      const eng: EngineeringTools = partLib ? { ...tools, env: { VX_PART_LIB_DIR: partLib.dir } } : tools;
+      if (partLib) await ctx.log(`using the makers' KiCad files for ${partLib.parts.map((p) => p.mpn).join(", ")}`);
       try {
         const input = await ctx.step("context", async (): Promise<CircuitInput> => {
           const [project, reqs, upstream, notes] = await Promise.all([
@@ -83,6 +89,7 @@ export function schematicExecutor(tools: EngineeringTools): Executor {
             acceptanceTests: task.acceptance_tests.map((a) => ({ id: a.id, description: a.description, method: a.method })),
             upstream: upstream.filter((u) => u.content).map((u) => ({ taskKey: u.taskKey, title: u.title, content: u.content! })),
             reviewNotes: notes,
+            partLibrary: partLib ? partLibraryNote(partLib.parts) : null,
           };
         });
 
@@ -92,7 +99,7 @@ export function schematicExecutor(tools: EngineeringTools): Executor {
         try {
           ({ design, rounds, warnings } = await ctx.step("design", async () => {
             const r = await generateCircuit(input, ctx.model,
-              (d) => buildCircuit(tools, d, join(work, `round-${Date.now()}`)).then(toCircuitCheck),
+              (d) => buildCircuit(eng, d, join(work, `round-${Date.now()}`)).then(toCircuitCheck),
               async (round, check, usage) => {
                 await ctx.chargeModelUsage([usage], round === 1 ? "circuit_design" : "circuit_design_repair");
                 await ctx.log(`design round ${round}: ${check.ok ? "passes library checks, ERC and netlist" : `${check.problems.length} problem(s) at ${check.stage}`}`,
@@ -110,7 +117,7 @@ export function schematicExecutor(tools: EngineeringTools): Executor {
         }
 
         const evidence = await ctx.step("evidence", async (): Promise<EvidenceReport> => {
-          const lib = await validateCircuit(tools, design);
+          const lib = await validateCircuit(eng, design);
           const fetched = new Map<string, Promise<DatasheetEvidence>>();
           const components: ComponentEvidence[] = [];
           for (const c of design.components) {
@@ -145,7 +152,7 @@ export function schematicExecutor(tools: EngineeringTools): Executor {
 
         const stored = await ctx.step("store", async () => {
           const out = join(work, "final");
-          const build = await buildCircuit(tools, design, out);
+          const build = await buildCircuit(eng, design, out);
           if (!build.ok || !build.files) throw new Error(`rebuild of the accepted design failed at ${build.stage}`);
           const versions: Record<string, string> = {};
           const config = { model: ctx.modelLabel, offline: ctx.offline, sheet: build.sheet };

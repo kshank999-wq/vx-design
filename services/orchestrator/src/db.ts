@@ -821,6 +821,16 @@ export class WorkerDb {
                      part: (r.project_parts as unknown as { mpn: string; manufacturer: string | null; role: string; status: string } | null) ?? null }));
   }
 
+  /** The makers' KiCad symbols, footprints and STEP models the owner attached to parts (the project's part library). */
+  async partLibraryFiles(projectId: string): Promise<{ filename: string; storage_path: string; mpn: string; manufacturer: string | null }[]> {
+    const { data, error } = await this.client.from("project_references").select("filename, storage_path, project_parts!inner(mpn, manufacturer)")
+      .eq("project_id", projectId).not("part_id", "is", null).order("ref_no");
+    if (error) throw new Error(`part library files: ${error.message}`);
+    return (data ?? []).filter((r) => /\.(kicad_sym|kicad_mod|step|stp)$/i.test(r.filename))
+      .map((r) => { const p = r.project_parts as unknown as { mpn: string; manufacturer: string | null };
+                    return { filename: r.filename, storage_path: r.storage_path, mpn: p.mpn, manufacturer: p.manufacturer }; });
+  }
+
   /** Parts the owner recorded as chosen, with the names of their attached files. */
   async projectParts(projectId: string): Promise<{ mpn: string; manufacturer: string | null; role: string; subsystem: string; status: string; note: string | null; files: string[] }[]> {
     const { data, error } = await this.client.from("project_parts").select("mpn, manufacturer, role, subsystem, status, note, project_references(filename)")

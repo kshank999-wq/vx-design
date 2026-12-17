@@ -45,7 +45,7 @@ def cmd_build(spec: dict, out: Path) -> dict:
     layout = build(circuit, lib, out)
     name = layout["project"]
     sch = f"{name}.kicad_sch"
-    project_files = [f"{name}.kicad_pro", sch, "sym-lib-table", "fp-lib-table"]
+    project_files = [f"{name}.kicad_pro", sch, "sym-lib-table", "fp-lib-table"] + _part_lib_files(out)
     erc = kicad.erc(out, sch)
     got = kicad.netlist(out, sch)
     want = {frozenset(n) for n in circuit.connectivity()}
@@ -111,7 +111,8 @@ def cmd_layout_build(spec: dict, layout_spec: dict, out: Path, models: dict | No
     exported = pcb.exports(out, pcb_file)
     export_errors = exported.pop("_errors", None)
     project_files = [f"{name}.kicad_pro", f"{name}.kicad_sch", pcb_file, "sym-lib-table", "fp-lib-table"]
-    project_files += sorted(f"3dmodels/{p.name}" for p in (out / "3dmodels").glob("*.step")) if (out / "3dmodels").exists() else []
+    project_files += [f for f in _part_lib_files(out) if not f.startswith("3dmodels/")]
+    project_files += sorted(f"3dmodels/{p.name}" for p in (out / "3dmodels").iterdir() if p.suffix.lower() in (".step", ".stp", ".wrl")) if (out / "3dmodels").exists() else []
     zip_name = _zip(out, name, project_files)
     (out / "models.json").write_text(json.dumps(models, indent=2))
     parts = [m for m in models if not m["ref"].startswith("H") or m["status"] != "none"]
@@ -279,3 +280,11 @@ def main(argv: list[str] | None = None) -> int:
         result = {"ok": False, "stage": "kicad", "error": str(e)}
     print(json.dumps(result))
     return 0
+
+
+def _part_lib_files(out: Path) -> list[str]:
+    """The project's part library copied into the project (the makers' KiCad files and STEP models), for the ZIP."""
+    files = [f"VX_Parts.kicad_sym"] if (out / "VX_Parts.kicad_sym").exists() else []
+    files += sorted(f"VX_Parts.pretty/{p.name}" for p in (out / "VX_Parts.pretty").glob("*.kicad_mod")) if (out / "VX_Parts.pretty").is_dir() else []
+    files += sorted(f"3dmodels/{p.name}" for p in (out / "3dmodels").iterdir()) if (out / "3dmodels").is_dir() else []
+    return files
