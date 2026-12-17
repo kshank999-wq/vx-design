@@ -36,7 +36,12 @@ export async function buildPlanRequest(supabase: Supabase, projectId: string, mo
     request.revise_from = { version: previous.version, summary: previous.summary, tasks: previous.tasks, deferred: previous.deferred, assumptions: previous.assumptions };
     request.changes = [...(loaded.changes?.items ?? []), ...answers.changes];
     request.changed_refs = active.filter((r) => r.created_at <= previous.created_at && r.updated_at > previous.created_at).map((r) => r.ref_code);
-    if (stand) request.addendum = stand.situation;
+    if (stand) {
+      // A finished step whose question was answered afterwards is not locked: the plan may rework it to follow the answer.
+      const late = new Set(answers.lateKeys);
+      request.addendum = { ...stand.situation, done_keys: stand.situation.done_keys.filter((k) => !late.has(k)),
+        task_states: stand.situation.task_states.map((l) => late.has(l.split(":")[0] ?? "") ? `${l} (but the owner answered its question afterwards; rework it if the answer differs)` : l) };
+    }
   }
   return { problem: null, request, active, stand, previous } as const;
 }
@@ -54,18 +59,33 @@ async function ownerAnswers(supabase: Supabase, projectId: string, previous: { i
     .eq("project_id", projectId).eq("status", "answered").order("answered_at", { ascending: false }).limit(80);
   const rows = (data ?? []).reverse();
   const all = rows.map((q) => `- Q: ${clip(q.question, 300)} A: ${clip(q.answer, 500)}`);
-  if (!previous || !rows.length) return { all, changes: [] as string[] };
+  if (!previous || !rows.length) return { all, changes: [] as string[], lateKeys: [] as string[] };
   const ids = [...new Set(rows.map((q) => q.task_id).filter((id): id is string => !!id))];
   const { data: asked } = ids.length ? await supabase.from("tasks").select("id, key").in("id", ids) : { data: [] };
   const keyOf = new Map((asked ?? []).map((t) => [t.id as string, t.key as string]));
-  const { data: done } = await supabase.from("tasks").select("key, completed_at").eq("plan_id", previous.id).eq("status", "complete");
-  const finishedAt = new Map((done ?? []).map((t) => [t.key as string, t.completed_at as string | null]));
-  const changes: string[] = [];
+  const { data: done } = await supabase.from("tasks").select("key, completed_at, reused_from_task_id").eq("plan_id", previous.id).eq("status", "complete");
+  // A step carried over from an earlier plan was really done when the step it took the work from finished.
+  type Done = { key: string; completed_at: string | null; reused_from_task_id: string | null };
+  const rowsDone = (done ?? []) as Done[];
+  const origin = new Map(rowsDone.map((t) => [t.key, t]));
+  for (let hop = 0; hop < 10; hop++) {
+    const from = [...origin.values()].map((t) => t.reused_from_task_id).filter((id): id is string => !!id);
+    if (!from.length) break;
+    const { data: older } = await supabase.from("tasks").select("id, completed_at, reused_from_task_id").in("id", from);
+    const byId = new Map(((older ?? []) as (Omit<Done, "key"> & { id: string })[]).map((t) => [t.id, t]));
+    for (const [key, t] of origin) {
+      const o = t.reused_from_task_id ? byId.get(t.reused_from_task_id) : undefined;
+      origin.set(key, o ? { key, completed_at: o.completed_at, reused_from_task_id: o.reused_from_task_id } : { ...t, reused_from_task_id: null });
+    }
+  }
+  const finishedAt = new Map([...origin.values()].map((t) => [t.key, t.completed_at]));
+  const changes: string[] = [], lateKeys: string[] = [];
   for (const q of rows) {
     const key = q.task_id ? keyOf.get(q.task_id) : undefined;
     const fin = key ? finishedAt.get(key) : undefined;
     const late = !!fin && !!q.answered_at && q.answered_at > fin;
     if (late) {
+      lateKeys.push(key!);
       changes.push(`The owner answered after step ${key} had finished: "${clip(q.question, 300)}" Answer: "${clip(q.answer, 500)}". ` +
         `The step went ahead on the recommendation "${clip(q.recommendation, 300)}". If the answer differs from that, return ${key} changed ` +
         `(same key, its description saying what the answer changes) so it is done again following the answer, and change the later steps the answer also affects.`);
@@ -73,5 +93,5 @@ async function ownerAnswers(supabase: Supabase, projectId: string, previous: { i
       changes.push(`The owner answered: "${clip(q.question, 300)}" Answer: "${clip(q.answer, 500)}". Make the plan follow it.`);
     }
   }
-  return { all, changes };
+  return { all, changes, lateKeys: [...new Set(lateKeys)] };
 }
