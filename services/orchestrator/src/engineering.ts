@@ -4,6 +4,7 @@
  * the schematic discipline.
  */
 import { spawn } from "node:child_process";
+import { delimiter } from "node:path";
 import { existsSync } from "node:fs";
 import type { BoardLayout, CircuitCheck, CircuitDesign, EnclosureCheck, EnclosureDesign, EnclosureFacts, FootprintFacts, LayoutCheck } from "@vx/planning";
 
@@ -45,7 +46,9 @@ export interface BuildResult {
 
 function call(tools: Pick<EngineeringTools, "python" | "dir" | "env">, args: string[], stdin?: string, timeoutMs = 600_000): Promise<unknown> {
   return new Promise((resolve, reject) => {
-    const child = spawn(tools.python, ["-m", "vx_eng", ...args], { cwd: tools.dir, env: { ...process.env, ...(tools.env ?? {}), PYTHONPATH: tools.dir } });
+    const child = spawn(tools.python, ["-m", "vx_eng", ...args], { cwd: tools.dir, env: { ...process.env, ...(tools.env ?? {}),
+      // The engine first, then the packages installed for it (the desktop app's pack beside KiCad's own Python).
+      PYTHONPATH: [tools.dir, process.env.VX_PYTHONPATH].filter(Boolean).join(delimiter) } });
     let out = "";
     let err = "";
     const timer = setTimeout(() => { child.kill("SIGKILL"); reject(new Error(`vx_eng ${args[0]} timed out`)); }, timeoutMs);

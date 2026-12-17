@@ -32,6 +32,9 @@ const pendingExecutor: Executor = {
   },
 };
 
+/** Steps this computer's engineering tools cannot do (the desktop app: no ngspice program, CadQuery not installed). */
+const SKIP = new Set((process.env.VX_ENGINEERING_SKIP ?? "").split(",").map((s) => s.trim()).filter(Boolean));
+
 /** Executors for this worker. Order matters: the first whose canRun matches handles the task. */
 export function executorsFor(engineering: EngineeringTools | null, sourcing: SourcingProvider[] = []): Executor[] {
   return [
@@ -42,7 +45,7 @@ export function executorsFor(engineering: EngineeringTools | null, sourcing: Sou
     // without them could otherwise take a fab-package step it cannot do. That worker writes the documents and quote
     // requests too.
     ...(engineering ? [manufacturingDocExecutor, rfqExecutor, schematicExecutor(engineering), simulationExecutor(engineering), pcbExecutor(engineering),
-                       fabExecutor(engineering), enclosureExecutor(engineering)] : []),
+                       fabExecutor(engineering), enclosureExecutor(engineering)].filter((e) => !e.disciplines.some((d) => SKIP.has(d))) : []),
     // Only a worker with at least one configured distributor (or the fixture stand-in) takes sourcing tasks.
     ...(sourcing.some((p) => p.configured()) ? [sourcingExecutor(sourcing.filter((p) => p.configured()))] : []),
     pendingExecutor,

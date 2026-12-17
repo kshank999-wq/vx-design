@@ -132,6 +132,9 @@ def build_runtime() -> Path:
     bundle_worker(RUNTIME / "worker.mjs")
     fetch_node(RUNTIME / ("node.exe" if os.name == "nt" else "node"))
     (RUNTIME / "package.json").write_text('{"type": "module"}\n', encoding="utf-8")
+    # VX Design's KiCad automation (the same as the Docker engineering worker's), run by KiCad's own Python (engpack.py).
+    shutil.copytree(REPO / "services" / "engineering" / "vx_eng", RUNTIME / "engineering" / "vx_eng",
+                    ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     return RUNTIME
 
 

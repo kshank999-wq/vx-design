@@ -8,8 +8,16 @@ starts with Windows, connects to the subscriber's account in the browser (no key
   `runtime/worker.mjs` and run by a pinned Node.js (`runtime/node.exe`). It runs in device mode: it holds only this
   computer's device token, and VX Design's gateway answers it for the connecting account's projects only, makes the
   AI calls and records their cost (billed at cost on the account).
-- KiCad: detected (9 or later) and offered for install. For now this computer takes every step except circuit and
-  board steps (`VX_ENGINEERING=off`), which stay on VX Design's KiCad workers.
+- **Rule: everything a computer needs to work as a worker comes with the app.** What the app may install by itself, it
+  installs (into its own folder, never changing other programs); what it may not (KiCad, which needs Windows'
+  permission) it detects, offers to install, and says plainly in the window what is missing. A new tool a step needs
+  is added here, not left for the subscriber to find.
+- KiCad: detected (9 or later) and offered for install. With KiCad 10 the app sets up its engineering pack beside it
+  (`vxdesign/engpack.py`: KiKit and shapely for KiCad's Python, Freerouting, a Java runtime, CadQuery when it fits) and
+  then takes circuit, board and manufacturing steps with VX Design's KiCad automation (`runtime/engineering/vx_eng`,
+  the same as the Docker engineering worker). Simulation stays on the Docker workers (no ngspice program on Windows).
+  `python packaging/engineering_test.py` sets the pack up and runs a real circuit through it
+  (`.github/workflows/windows-engineering.yml` does so on Windows with KiCad 10 installed).
 
 Build and test (the GitHub workflow `.github/workflows/windows-app.yml` does all of this on Windows, signs the exe and
 installer with Azure Artifact Signing, and publishes from the release branch):

@@ -33,6 +33,7 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 from . import VERSION
+from .engpack import EngineeringPack
 
 APP_NAME = "VX Design"
 EXE_NAME = "VXDesign.exe"
@@ -472,16 +473,19 @@ class Worker:
     def running(self) -> bool:
         return bool(self.proc and self.proc.poll() is None)
 
-    def start(self, cfg: dict, kicad: dict | None) -> None:
+    def start(self, cfg: dict, kicad: dict | None, engineering: dict | None = None) -> None:
         if self.running:
             return
         env = {k: v for k, v in os.environ.items() if not k.startswith(("SUPABASE", "ANTHROPIC", "VX_LLM"))}
         env.update(VX_GATEWAY_URL=cfg["gateway"], VX_DEVICE_TOKEN=cfg["token"], VX_STDIN_CONTROL="1",
                    VX_APP_VERSION=VERSION, TMPDIR=str(self.paths.work), TEMP=str(self.paths.work),
                    TMP=str(self.paths.work), NODE_NO_WARNINGS="1")
-        # Circuit and board steps need the engineering pack beside KiCad; until it ships they run on VX Design's own
-        # KiCad computers, and this computer takes every other step.
-        env["VX_ENGINEERING"] = os.environ.get("VX_ENGINEERING", "off")
+        # Circuit, board and manufacturing steps run here once the engineering pack is set up beside KiCad 10
+        # (engpack.py); until then they go to other workers and this computer takes every other step.
+        if engineering:
+            env.update(engineering)
+        else:
+            env["VX_ENGINEERING"] = os.environ.get("VX_ENGINEERING", "off")
         if kicad:
             env["VX_KICAD_FOUND"] = kicad["version"]
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -726,6 +730,7 @@ class Controller:
         self.kicad: dict | None = None
         self.kicad_checked = False
         self.kicad_changed = False
+        self.pack = EngineeringPack(paths.home, runtime_dir())
         self.hold = threading.Event()  # an update is waiting: hand back the work and stop
         self.quitting = threading.Event()
         self.updater = Updater(paths, lambda: self.settings.site)
@@ -755,7 +760,7 @@ class Controller:
         return {"version": VERSION, "site": self.settings.site, "connected": bool(cfg),
                 "device_name": cfg.get("device_name"), "revoked": self.revoked, "connect": connect,
                 "worker": self.worker.snapshot(), "problem": self.problem,
-                "kicad": self.kicad, "kicad_checked": self.kicad_checked,
+                "kicad": self.kicad, "kicad_checked": self.kicad_checked, "engineering": self.pack.status(self.kicad),
                 "paused": bool(self.settings.get("paused")), "holding_for_update": self.hold.is_set(),
                 "auto_update": bool(self.settings.get("auto_update")), "update": self.updater.public()}
 
@@ -774,12 +779,36 @@ class Controller:
         self.kicad = find_kicad()
         self.kicad_checked = True
         log(f"KiCad {self.kicad['version']} found" if self.kicad else "KiCad not found")
+        self._ensure_pack()
         if (self.kicad or {}).get("version") != before and self.worker.running:
             # The running worker told vx-design.com what it saw when it started; restart it (between steps) so the
             # site learns about the KiCad that was just installed or removed.
             self.kicad_changed = True
         self.on_change()
         return self.kicad
+
+    def _ensure_pack(self) -> None:
+        """Sets up the circuit and board tools beside KiCad (in the background) when they are not ready yet."""
+        kicad = self.kicad
+        if not kicad or self.pack.ready_for(kicad) or self.pack.status(kicad)["state"] in ("unsupported", "installing"):
+            return
+
+        def run() -> None:
+            log("setting up the circuit and board tools beside KiCad")
+            ok = self.pack.install(kicad, lambda m: (log(m), self.on_change()))
+            if ok and self.worker.running:
+                self.kicad_changed = True  # restart between steps so the worker takes circuit and board steps
+            self.on_change()
+
+        threading.Thread(target=run, daemon=True, name="engineering-pack").start()
+
+    def setup_engineering_again(self) -> None:
+        """The window's "Try again" after a failed setup."""
+        self.pack.state = "missing"
+        self._ensure_pack()
+
+    def _engineering_env(self) -> dict | None:
+        return self.pack.env(self.kicad) if self.kicad and self.pack.ready_for(self.kicad) else None
 
     def _supervise(self) -> None:
         """Keep the worker running while connected and not paused; restart it after a crash (waiting longer each time)."""
@@ -805,7 +834,7 @@ class Controller:
                         return
                     backoff = min(backoff * 2, 300.0)
                 try:
-                    self.worker.start(cfg, self.kicad)  # type: ignore[arg-type]
+                    self.worker.start(cfg, self.kicad, self._engineering_env())  # type: ignore[arg-type]
                     self.problem = ""
                 except OSError as e:
                     self.problem = f"Could not start the worker: {e}"
@@ -818,7 +847,7 @@ class Controller:
                 backoff = 5.0  # it is doing real work again
             elif self.worker.running and self.kicad_changed:
                 self.kicad_changed = False
-                log("restarting the worker so vx-design.com sees the KiCad change")
+                log("restarting the worker so vx-design.com sees the KiCad change and it can use the circuit and board tools")
                 self.worker.stop()  # the next pass starts it again with the new KiCad details
                 self.on_change()
             self.quitting.wait(1.0)

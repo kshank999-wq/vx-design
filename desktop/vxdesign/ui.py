@@ -178,13 +178,18 @@ class App:
         self.recent.pack(anchor="w", pady=(2, 0))
 
         ttk.Separator(f).pack(fill="x", pady=12)
-        ttk.Label(f, text="KiCad", style="H2.TLabel").pack(anchor="w")
+        ttk.Label(f, text="What this computer can do", style="H2.TLabel").pack(anchor="w")
         krow = ttk.Frame(f)
         krow.pack(fill="x", pady=(2, 0))
         self.kicad_label = ttk.Label(krow, wraplength=400, justify="left")
         self.kicad_label.pack(side="left", fill="x", expand=True)
         self.kicad_btn = ttk.Button(krow, text="Install KiCad…", command=self.install_kicad)
         self.kicad_recheck = self._link(krow, "Check again", self.recheck_kicad)
+        erow = ttk.Frame(f)
+        erow.pack(fill="x", pady=(4, 0))
+        self.eng_label = ttk.Label(erow, wraplength=400, justify="left", style="Muted.TLabel")
+        self.eng_label.pack(side="left", fill="x", expand=True)
+        self.eng_retry = self._link(erow, "Try again", lambda: threading.Thread(target=self.ctl.setup_engineering_again, daemon=True).start())
 
         ttk.Separator(f).pack(fill="x", pady=12)
         row = ttk.Frame(f)
@@ -277,12 +282,19 @@ class App:
         if not s.get("kicad_checked"):
             text, offer = "Looking for KiCad…", False
         elif k:
-            text, offer = (f"KiCad {k['version']} is installed. Circuit and board steps run on VX Design's own KiCad "
-                           f"computers for now; this computer takes every other step."), False
+            text, offer = f"✓ KiCad {k['version']} is installed.", False
         else:
-            text, offer = ("KiCad isn't installed. It's free, and circuit and board work uses it. Other steps run here "
-                           "without it."), True
+            text, offer = ("✗ KiCad isn't installed. It's free, and circuit, board and manufacturing steps use it. Other steps "
+                           "run here without it."), True
         self.kicad_label.configure(text=text)
+        e = s.get("engineering") or {}
+        mark = {"ready": "✓", "installing": "…", "failed": "✗", "unsupported": "✗"}.get(e.get("state", ""), "")
+        self.eng_label.configure(text=f"{mark} {e.get('message')}" if k and e.get("message") else
+                                 "" if not k else "… Setting up the circuit and board tools beside KiCad.")
+        if e.get("state") == "failed":
+            self.eng_retry.pack(side="right")
+        else:
+            self.eng_retry.pack_forget()
         if offer:
             self.kicad_btn.pack(side="right")
             self.kicad_recheck.pack(side="right", padx=(0, 10))

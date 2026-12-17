@@ -1,0 +1,56 @@
+# The desktop app's circuit and board tools on a real Windows computer: installs KiCad 10 the way a subscriber does,
+# lets the app set up its engineering pack beside it (KiKit, Freerouting, Java), and runs a circuit through schematic +
+# ERC, board layout + routing + DRC, and the manufacturing package (desktop/packaging/engineering_test.py).
+name: Windows engineering
+
+on:
+  push:
+    branches: [claude/practical-davinci-r0wfap]
+    paths: ["desktop/vxdesign/engpack.py", "desktop/packaging/engineering_test.py", "services/engineering/vx_eng/**",
+            ".github/workflows/windows-engineering.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  kicad:
+    runs-on: windows-2025
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      PYTHONUTF8: "1"
+      KICAD_VERSION: "10.0.8"
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install KiCad
+        run: |
+          $url = "https://github.com/KiCad/kicad-source-mirror/releases/download/$env:KICAD_VERSION/kicad-$env:KICAD_VERSION-x86_64.exe"
+          $exe = "$env:RUNNER_TEMP\kicad.exe"
+          try {
+            Invoke-WebRequest -Uri $url -OutFile $exe -UseBasicParsing
+            Start-Process -FilePath $exe -ArgumentList "/S" -Wait
+          } catch {
+            Write-Host "KiCad's GitHub download failed ($_); trying Chocolatey"
+            choco install kicad -y --no-progress
+          }
+          Get-ChildItem "C:\Program Files\KiCad" -Directory | Format-Table Name
+          $cli = Get-ChildItem "C:\Program Files\KiCad\*\bin\kicad-cli.exe" | Select-Object -First 1
+          & $cli.FullName version
+
+      - name: Put the KiCad automation where the app ships it
+        working-directory: desktop
+        run: |
+          New-Item -ItemType Directory -Force build\runtime\engineering | Out-Null
+          Copy-Item -Recurse ..\services\engineering\vx_eng build\runtime\engineering\vx_eng
+
+      - name: Set up the pack and run a circuit through it
+        working-directory: desktop
+        run: python packaging/engineering_test.py

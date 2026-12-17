@@ -13,7 +13,7 @@ name: Windows app
 on:
   push:
     branches: [claude/practical-davinci-r0wfap]
-    paths: ["desktop/**", "services/orchestrator/src/**", "packages/**", "pnpm-lock.yaml",
+    paths: ["desktop/**", "services/orchestrator/src/**", "services/engineering/vx_eng/**", "packages/**", "pnpm-lock.yaml",
             ".github/workflows/windows-app.yml"]
   workflow_dispatch:
 
