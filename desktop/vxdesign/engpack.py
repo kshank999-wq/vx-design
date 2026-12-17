@@ -37,6 +37,15 @@ JAVA_API = (f"https://api.adoptium.net/v3/assets/latest/{JAVA_FEATURE}/hotspot"
             "?architecture=x64&image_type=jre&os=windows&vendor=eclipse")
 GET_PIP = "https://bootstrap.pypa.io/get-pip.py"
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+# KiCad's Python on Windows ignores PYTHONPATH: code run in it puts the pack's folders on sys.path itself (VX_SYS_PATH).
+# The worker starts the engine the same way (services/orchestrator/src/engineering.ts, ENGINE_START).
+PATH_START = "import os, sys; sys.path[:0] = [p for p in os.environ.get('VX_SYS_PATH', '').split(os.pathsep) if p]; "
+ENGINE_START = PATH_START + "import runpy; sys.argv[0] = 'vx_eng'; runpy.run_module('vx_eng', run_name='__main__', alter_sys=True)"
+
+
+def engine_command(python: str | Path, *args: str) -> list[str]:
+    """KiCad's Python running VX Design's KiCad automation with these arguments."""
+    return [str(python), "-c", ENGINE_START, *args]
 
 
 class PackError(Exception):
@@ -174,17 +183,22 @@ class EngineeringPack:
     def _pip_env(self) -> dict:
         env = dict(os.environ)
         if self.pip_dir.exists():
-            env["PYTHONPATH"] = str(self.pip_dir)
+            env["PYTHONPATH"] = env["VX_SYS_PATH"] = str(self.pip_dir)
         return env
 
+    @staticmethod
+    def _pip_cmd(python: Path, *args: str) -> list[str]:
+        """pip in KiCad's Python, or the pack's own pip (put on sys.path by hand: PYTHONPATH is ignored there)."""
+        return [str(python), "-c", PATH_START + "import runpy; sys.argv[0] = 'pip'; runpy.run_module('pip', run_name='__main__', alter_sys=True)", *args]
+
     def _pip(self, python: Path, reqs: list[str]) -> None:
-        if self._run([str(python), "-m", "pip", "--version"], 120, self._pip_env()).returncode != 0:
+        if self._run(self._pip_cmd(python, "--version"), 120, self._pip_env()).returncode != 0:
             # KiCad's Python without pip: pip itself goes into the pack, not into KiCad's folder.
             get_pip = _download(GET_PIP, self.dir / "get-pip.py")
             r = self._run([str(python), str(get_pip), "--no-warn-script-location", "--target", str(self.pip_dir)], 900)
             if r.returncode != 0:
                 raise PackError(f"pip could not be set up: {(r.stderr or r.stdout).strip()[-300:]}")
-        r = self._run([str(python), "-m", "pip", "install", "--disable-pip-version-check", "--no-input", "--upgrade",
+        r = self._run([*self._pip_cmd(python, "install"), "--disable-pip-version-check", "--no-input", "--upgrade",
                        "--no-warn-script-location", "--target", str(self.site), *reqs], 3600, self._pip_env())
         if r.returncode != 0:
             raise PackError(f"installing {', '.join(reqs)} failed: {(r.stderr or r.stdout).strip()[-400:]}")
@@ -221,13 +235,13 @@ class EngineeringPack:
         z.unlink(missing_ok=True)
 
     def _imports(self, kicad: dict, module: str) -> bool:
-        r = self._run([str(kicad_layout(kicad["cli"])["python"]), "-c", f"import {module}"], 300, {**os.environ, **self.env(kicad)})
+        r = self._run([str(kicad_layout(kicad["cli"])["python"]), "-c", PATH_START + f"import {module}"], 300, {**os.environ, **self.env(kicad)})
         return r.returncode == 0
 
     def _check(self, kicad: dict) -> None:
         env = {**os.environ, **self.env(kicad)}
         lay = kicad_layout(kicad["cli"])
-        r = self._run([str(lay["python"]), "-m", "vx_eng", "version"], 300, env)
+        r = self._run(engine_command(lay["python"], "version"), 300, env)
         if r.returncode != 0:
             raise PackError(f"the KiCad automation did not start: {(r.stderr or r.stdout).strip()[-400:]}")
         for module in ("pcbnew", "kikit", "shapely"):
@@ -249,6 +263,7 @@ class EngineeringPack:
             "VX_PYTHON": str(lay["python"]),
             "VX_PYTHONPATH": os.pathsep.join(str(p) for p in (self.site, self.pip_dir) if p.exists()),
             "PYTHONPATH": os.pathsep.join(str(p) for p in (self.engine_dir, self.site, self.pip_dir) if p.exists()),
+            "VX_SYS_PATH": os.pathsep.join(str(p) for p in (self.engine_dir, self.site, self.pip_dir) if p.exists()),
             "PYTHONUTF8": "1",
             "PATH": path,
             "FREEROUTING_JAR": str(self.jar),

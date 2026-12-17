@@ -17,11 +17,11 @@ DESKTOP = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(DESKTOP))
 
 from vxdesign.core import find_kicad, runtime_dir  # noqa: E402
-from vxdesign.engpack import EngineeringPack, kicad_layout  # noqa: E402
+from vxdesign.engpack import EngineeringPack, engine_command, kicad_layout  # noqa: E402
 
 
 def run_engine(kicad: dict, env: dict, *args: str) -> dict:
-    p = subprocess.run([str(kicad_layout(kicad["cli"])["python"]), "-m", "vx_eng", *args], capture_output=True, text=True,
+    p = subprocess.run(engine_command(kicad_layout(kicad["cli"])["python"], *args), capture_output=True, text=True,
                        env={**os.environ, **env}, timeout=3600)
     if p.returncode != 0:
         raise SystemExit(f"vx_eng {args[0]} failed ({p.returncode}):\n{p.stderr[-4000:]}\n{p.stdout[-2000:]}")

@@ -44,11 +44,17 @@ export interface BuildResult {
   files?: Record<"project_zip" | "schematic" | "erc_report" | "netlist" | "pdf" | "svg" | "bom", string>;
 }
 
+/** Runs vx_eng with VX_SYS_PATH's folders first on sys.path (python -m would rely on PYTHONPATH). */
+export const ENGINE_START = "import os, runpy, sys; sys.path[:0] = [p for p in os.environ.get('VX_SYS_PATH', '').split(os.pathsep) if p]; " +
+  "sys.argv[0] = 'vx_eng'; runpy.run_module('vx_eng', run_name='__main__', alter_sys=True)";
+
 function call(tools: Pick<EngineeringTools, "python" | "dir" | "env">, args: string[], stdin?: string, timeoutMs = 600_000): Promise<unknown> {
   return new Promise((resolve, reject) => {
-    const child = spawn(tools.python, ["-m", "vx_eng", ...args], { cwd: tools.dir, env: { ...process.env, ...(tools.env ?? {}),
-      // The engine first, then the packages installed for it (the desktop app's pack beside KiCad's own Python).
-      PYTHONPATH: [tools.dir, process.env.VX_PYTHONPATH].filter(Boolean).join(delimiter) } });
+    // The engine first, then the packages installed for it (the desktop app's pack beside KiCad's own Python). KiCad's
+    // Python on Windows ignores PYTHONPATH, so a one-line start puts them on sys.path itself (the same everywhere).
+    const sysPath = [tools.dir, process.env.VX_PYTHONPATH].filter(Boolean).join(delimiter);
+    const child = spawn(tools.python, ["-c", ENGINE_START, ...args], { cwd: tools.dir, env: { ...process.env, ...(tools.env ?? {}),
+      PYTHONPATH: sysPath, VX_SYS_PATH: sysPath } });
     let out = "";
     let err = "";
     const timer = setTimeout(() => { child.kill("SIGKILL"); reject(new Error(`vx_eng ${args[0]} timed out`)); }, timeoutMs);
