@@ -98,3 +98,28 @@ async function ownerAnswers(supabase: Supabase, projectId: string, previous: { i
   }
   return { all, changes, lateKeys: [...new Set(lateKeys)] };
 }
+
+/**
+ * A draft written by an earlier "Revise and Update Plan" that already has everything this one would add: the same plan
+ * in use, the same changes and answers, nothing new since. Then there is nothing to revise: the owner approves that
+ * draft instead of waiting for an identical one. Drafts made by a chat change are not counted (they changed one step).
+ */
+export async function upToDateDraft(supabase: Supabase, projectId: string, request: PlanRequestPayload): Promise<{ id: string; version: number } | null> {
+  const inUse = request.revise_from?.version;
+  if (!inUse || !request.addendum) return null;
+  const { data: drafts } = await supabase.from("plans").select("id, version, status, generator").eq("project_id", projectId)
+    .in("status", ["draft", "awaiting_approval"]).gt("version", inUse).order("version", { ascending: false }).limit(5);
+  const same = (a: unknown, b: unknown) => JSON.stringify([...((a as string[] | undefined) ?? [])].sort()) === JSON.stringify([...((b as string[] | undefined) ?? [])].sort());
+  for (const d of drafts ?? []) {
+    const g = (d.generator ?? {}) as { request_id?: string; chat_change?: unknown; archived_at?: string; revised_from_version?: number };
+    if (!g.request_id || g.chat_change || g.archived_at) continue;
+    const { data: r } = await supabase.from("plan_requests").select("payload").eq("id", g.request_id).maybeSingle();
+    const p = (r?.payload ?? null) as PlanRequestPayload | null;
+    if (!p?.addendum || p.revise_from?.version !== inUse) continue;
+    if (same(p.changes, request.changes) && same(p.changed_refs, request.changed_refs) && same(p.input_ids, request.input_ids)
+        && same(p.addendum.done_keys, request.addendum.done_keys) && p.requirements.length === request.requirements.length) {
+      return { id: d.id as string, version: d.version as number };
+    }
+  }
+  return null;
+}

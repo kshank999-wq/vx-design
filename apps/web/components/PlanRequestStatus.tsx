@@ -32,7 +32,7 @@ export async function PlanRequestStatus({ supabase, projectId, from }: { supabas
   if (r.status === "queued" || r.status === "running") {
     const waiting = r.status === "queued";
     const stuck = waiting && Date.now() - new Date(r.created_at).getTime() > 3 * 60_000;
-    const what = addendum ? T.addendumWorking(addendum) : revise ? T.updating(revise) : T.building(r.requirements);
+    const what = addendum ? T.addendumWorking(revise ?? addendum) : revise ? T.updating(revise) : T.building(r.requirements);
     const f = await fleet(supabase as never);
     const offline = !f.online.length;
     const here = from ?? `/projects/${projectId}/plan`;
@@ -67,8 +67,8 @@ export async function PlanRequestStatus({ supabase, projectId, from }: { supabas
   // Only recent outcomes are shown: older ones are in the plan list.
   if (r.status === "canceled") return null;
   if (!r.completed_at || Date.now() - new Date(r.completed_at).getTime() > 24 * 3600_000) return null;
-  if (r.status === "failed") return <p className="banner banner-error" data-testid="plan-request" data-status="failed">{addendum ? T.addendumFailed(addendum, r.error) : T.failed(revise, r.error)}</p>;
+  if (r.status === "failed") return <p className="banner banner-error" data-testid="plan-request" data-status="failed">{addendum ? T.addendumFailed(revise ?? addendum, r.error) : T.failed(revise, r.error)}</p>;
   const made = r.plans as unknown as { version: number; label: string | null } | null;
-  return <p className="banner banner-notice" data-testid="plan-request" data-status="done">{addendum && made?.label ? T.addendumReady(made.label) : T.ready(revise, made?.label ?? made?.version)}{" "}
+  return <p className="banner banner-notice" data-testid="plan-request" data-status="done">{addendum && made ? T.addendumReady(String(made.version)) : T.ready(revise, made?.version)}{" "}
     <Link href={`/projects/${projectId}/plans/${r.plan_id}`}>{T.openIt}</Link>.</p>;
 }

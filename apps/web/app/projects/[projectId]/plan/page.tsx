@@ -85,11 +85,11 @@ export default async function PlanOverviewPage({ params, searchParams }: {
   const nameOf = new Map(all.map((p) => [p.version, planName(p)]));
   const vName = (v: number) => nameOf.get(v) ?? `v${v}`;
   const addendum = (shown.generator as { addendum?: AddendumInfo } | null)?.addendum ?? null;
-  // "Plan the way forward": an addendum to the plan in use, named after it with the next letter (v12 -> v12B -> v12C).
+  // "Revise and Update Plan": an addendum to the plan in use, numbered like any new version (v15 after v14).
   const canPlanOn = !!inUse && (me?.role === "owner" || me?.role === "engineer");
   const building = canPlanOn ? await activePlanRequest(supabase, projectId) : null;
   const base = inUse ? addendumBase(inUse) : 0;
-  const nextName = `v${base}${String.fromCharCode(66 + all.filter((p) => new RegExp(`^${base}[B-Z]$`).test(p.label ?? "")).length)}`;
+  const nextName = `v${Math.max(0, ...all.map((p) => p.version)) + 1}`;
 
   return (
     <main className="plan-overview">

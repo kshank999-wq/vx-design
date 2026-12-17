@@ -101,17 +101,17 @@ export async function approvePlanNow(projectId: string, planId: string, start: b
   const keep = (impact?.kept ?? []).map((k) => k.key).filter((k) => !forced.includes(k));
   if (keep.length) await supabase.rpc("keep_finished_work", { p_plan: planId, p_keys: keep, p_reason: "The design agent found the plan change does not affect this step." });
   revalidatePath(`/projects/${projectId}`, "layout");
-  if (!start) redirect(`${path}?notice=${encodeURIComponent(`Plan v${plan.label ?? plan.version} approved: it is the plan in use now. Start the run below when you are ready.`)}#start-run`);
+  if (!start) redirect(`${path}?notice=${encodeURIComponent(`Plan v${plan.version} approved: it is the plan in use now. Start the run below when you are ready.`)}#start-run`);
   // Start the run with the settings of the last run (budget, supervision, risk levels, overnight).
   const { data: last } = await supabase.from("runs").select("mode, max_ai_spend_usd, max_compute_spend_usd, allowed_risk_levels, max_retries_per_task, stop_conditions")
     .eq("project_id", projectId).order("created_at", { ascending: false }).limit(1).maybeSingle();
   const { data: runId, error: e2 } = await supabase.rpc("authorize_run", {
     p_plan_id: planId, p_mode: last?.mode ?? "guided", p_max_ai_spend_usd: Number(last?.max_ai_spend_usd ?? 25),
     p_max_compute_spend_usd: Number(last?.max_compute_spend_usd ?? 10), p_allowed_risk_levels: last?.allowed_risk_levels ?? ["low", "medium", "high"],
-    p_max_retries_per_task: last?.max_retries_per_task ?? 2, p_task_ids: null, p_stop_conditions: last?.stop_conditions ?? {}, p_name: `Run on plan v${plan.label ?? plan.version}`,
+    p_max_retries_per_task: last?.max_retries_per_task ?? 2, p_task_ids: null, p_stop_conditions: last?.stop_conditions ?? {}, p_name: `Run on plan v${plan.version}`,
   });
   if (e2) fail(path, e2);
-  redirect(`/projects/${projectId}/runs/${runId}?notice=${encodeURIComponent(`Plan v${plan.label ?? plan.version} approved and its run started. Finished steps that did not change are reused.`)}`);
+  redirect(`/projects/${projectId}/runs/${runId}?notice=${encodeURIComponent(`Plan v${plan.version} approved and its run started. Finished steps that did not change are reused.`)}`);
 }
 
 /** Archives a draft nobody will approve (kept in the archive, never deleted) (for example one made before a newer plan was approved). */

@@ -293,7 +293,7 @@ export default async function ProjectPage({ params, searchParams }: {
         <ul className="list">
           {(plans ?? []).map((p) => (
             <li key={p.id}>
-              <Link href={`/projects/${projectId}/plans/${p.id}`}><strong>{O.planV(p.label ?? p.version)}</strong></Link>
+              <Link href={`/projects/${projectId}/plans/${p.id}`}><strong>{O.planV(p.version)}</strong></Link>
               <span className={`pill pill-${p.status}`}>{planState(p.status)}</span>
               <span className="muted small"> {(p.generator as { model?: string })?.model}</span>
               {p.summary && <div className="muted small">{p.summary}</div>}

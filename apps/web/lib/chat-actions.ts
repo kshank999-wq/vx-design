@@ -1,6 +1,6 @@
 import "server-only";
 import { z } from "zod";
-import { buildPlanRequest } from "@/lib/plan-request";
+import { buildPlanRequest, upToDateDraft } from "@/lib/plan-request";
 import type { createClient } from "@/lib/supabase/server";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
@@ -74,11 +74,13 @@ async function requestPlan(supabase: Supabase, projectId: string, mode: "addendu
   const kind = mode === "addendum" ? "plan_way_forward" as const : "update_plan" as const;
   const built = await buildPlanRequest(supabase, projectId, mode);
   if (built.problem) return { kind, ok: false, text: built.problem };
+  const current = mode === "addendum" ? await upToDateDraft(supabase, projectId, built.request) : null;
+  if (current) return { kind, ok: true, text: `Everything is current: plan v${current.version} already has every change and answer. Nothing new to revise; approve plan v${current.version} on the plan page to carry on.` };
   // From the chat the plan is always written by a worker: the page shows its progress and links to it when ready.
   const { error } = await supabase.rpc("request_plan", { p_project: projectId, p_payload: built.request });
   if (error) return { kind, ok: false, text: `Could not ask for the plan: ${error.message}` };
   return { kind, ok: true, text: mode === "addendum"
-    ? `Asked a worker to revise and update plan v${built.stand?.situation.of_version ?? ""}; the plan page shows its progress and links to it when it is ready.`
+    ? `Asked a worker to revise and update plan v${built.previous?.version ?? ""}; the plan page shows its progress and links to it when it is ready.`
     : `Asked a worker to update plan v${built.previous?.version ?? ""} with what changed; the plan page links to the new version when it is ready.` };
 }
 

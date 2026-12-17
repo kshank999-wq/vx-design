@@ -6,7 +6,7 @@ import { fail, requireUser } from "@/lib/auth";
 import { getModel, getReadingModel } from "@/lib/model";
 import { formFile } from "@/lib/staged";
 import { markExtractionFailed, persistExtraction, prepareExtraction, reusableRequirements, storeDocument } from "@/lib/documents";
-import { buildPlanRequest } from "@/lib/plan-request";
+import { buildPlanRequest, upToDateDraft } from "@/lib/plan-request";
 
 export async function uploadDocument(projectId: string, form: FormData) {
   const base = `/projects/${projectId}`, path = `${base}?tab=documents`;
@@ -72,7 +72,10 @@ export async function createPlan(projectId: string, from?: string, mode?: "revis
   const built = await buildPlanRequest(supabase, projectId, mode instanceof FormData ? undefined : mode);
   if (built.problem) fail(path, built.problem);
   const { request, active, stand, previous } = built;
-  const addendumName = stand ? `v${stand.situation.of_version}` : "";
+  const addendumName = stand && previous ? `v${previous.version}` : "";
+  // Pressed again with nothing new: the draft already written has it all, so approve that one.
+  const current = stand ? await upToDateDraft(supabase, projectId, request) : null;
+  if (current) redirect(`/projects/${projectId}/plans/${current.id}?notice=${encodeURIComponent(`Everything is current: plan v${current.version} already has every change and answer since plan ${addendumName}. Nothing new to revise; approve plan v${current.version} to carry on.`)}`);
 
   // Large projects: a worker plans (it has no time limit); this page and the inputs page show progress.
   if (active.length > WEB_PLAN_LIMIT) {
@@ -108,7 +111,7 @@ export async function createPlan(projectId: string, from?: string, mode?: "revis
   if (stand && from === "plan") {
     // The way forward is read on the plan page itself: what is left, each problem with its solution, then approve.
     const { data: made } = await supabase.from("plans").select("version, label").eq("id", planId).maybeSingle();
-    redirect(`/projects/${projectId}/plan?notice=${encodeURIComponent(`Plan v${made?.label ?? made?.version} is the revised and updated plan ${addendumName}: read what is left and how each problem is solved, then approve it to carry on. Finished steps are kept.`)}`);
+    redirect(`/projects/${projectId}/plan?notice=${encodeURIComponent(`Plan v${made?.version} is the revised and updated plan ${addendumName}: read what is left and how each problem is solved, then approve it to carry on. Finished steps are kept.`)}`);
   }
   redirect(`/projects/${projectId}/plans/${planId}`);
 }
