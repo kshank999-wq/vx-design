@@ -30,7 +30,10 @@ export async function buildPlanRequest(supabase: Supabase, projectId: string, mo
   const stand = mode === "addendum" ? await addendumSituation(supabase, projectId) : null;
   if (mode === "addendum" && !stand) return { problem: "There is no plan in use yet: approve a plan first; an addendum continues it." } as const;
   const previous = mode === "fresh" ? null : await loadPreviousPlan(supabase, projectId, stand?.planId);
-  const answers = await ownerAnswers(supabase, projectId, previous);
+  // Answers count from when the plan being continued was written: for an addendum, the plan it continues (v13 for v13B,
+  // v13C...), so older answers that later plans already carried are not raised again.
+  const { data: base } = stand ? await supabase.from("plans").select("created_at").eq("project_id", projectId).eq("version", stand.situation.of_version).maybeSingle() : { data: null };
+  const answers = await ownerAnswers(supabase, projectId, previous, (base?.created_at as string | undefined) ?? previous?.created_at);
   if (!previous && answers.all.length) request.context = `${request.context ?? ""}\n\nThe owner's answers to the team's questions:\n${answers.all.join("\n")}`.trim();
   if (previous) {
     request.revise_from = { version: previous.version, summary: previous.summary, tasks: previous.tasks, deferred: previous.deferred, assumptions: previous.assumptions };
@@ -54,7 +57,7 @@ const clip = (s: string | null | undefined, n: number) => { const t = (s ?? "").
  * the step that asked it had already finished on the team's recommendation: that step (and what builds on it) is done
  * again when the answer differs, so the design follows the owner's choice instead of the assumption.
  */
-async function ownerAnswers(supabase: Supabase, projectId: string, previous: { id: string; created_at: string } | null) {
+async function ownerAnswers(supabase: Supabase, projectId: string, previous: { id: string; created_at: string } | null, since?: string) {
   const { data } = await supabase.from("project_questions").select("question, recommendation, answer, answered_at, task_id")
     .eq("project_id", projectId).eq("status", "answered").order("answered_at", { ascending: false }).limit(80);
   const rows = (data ?? []).reverse();
@@ -83,7 +86,7 @@ async function ownerAnswers(supabase: Supabase, projectId: string, previous: { i
   for (const q of rows) {
     const key = q.task_id ? keyOf.get(q.task_id) : undefined;
     const fin = key ? finishedAt.get(key) : undefined;
-    const late = !!fin && !!q.answered_at && q.answered_at > fin;
+    const late = !!fin && !!q.answered_at && q.answered_at > fin && (!since || q.answered_at > since);
     if (late) {
       lateKeys.push(key!);
       changes.push(`The owner answered after step ${key} had finished: "${clip(q.question, 300)}" Answer: "${clip(q.answer, 500)}". ` +
