@@ -44,10 +44,10 @@ class EngineeringPackTest(unittest.TestCase):
         self.pack.site.mkdir(parents=True)
         env = self.pack.env(self.kicad)
         self.assertEqual(env["VX_ENGINEERING"], "on")
-        self.assertEqual(Path(env["VX_PYTHON"]).parent, self.bin)
-        self.assertEqual(Path(env["VX_ENG_DIR"]), self.runtime / "engineering")
+        self.assertEqual(Path(env["VX_PYTHON"]).parent, self.bin.resolve())
+        self.assertEqual(Path(env["VX_ENG_DIR"]).resolve(), (self.runtime / "engineering").resolve())
         self.assertIn(str(self.pack.site), env["VX_PYTHONPATH"])
-        self.assertTrue(env["PATH"].startswith(str(self.bin)))
+        self.assertTrue(env["PATH"].startswith(str(self.bin.resolve())))
         self.assertTrue(env["KICAD10_SYMBOL_DIR"].endswith(os.path.join("share", "kicad", "symbols")))
         self.assertEqual(env["VX_ENGINEERING_SKIP"], "simulation,enclosure")
         self.pack.enclosure = True
