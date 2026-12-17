@@ -316,7 +316,9 @@ def fab_notes(name: str, revision: str, profile: FabProfile, facts: dict[str, An
 def _kikit(work: Path, pcb: str) -> list[str]:
     """KiKit, with KiCad's UUID generator seeded from the board file so panels and fab outputs repeat exactly (G6)."""
     seed = int(hashlib.sha256((work / pcb).read_bytes()).hexdigest()[:8], 16)
-    return [sys.executable, "-c", "import sys, pcbnew; pcbnew.KIID.SeedGenerator(int(sys.argv.pop(1))); "
+    # KiCad's Python on Windows ignores PYTHONPATH: the desktop app's pack folders (VX_SYS_PATH) go on sys.path by hand.
+    return [sys.executable, "-c", "import os, sys; sys.path[:0] = [p for p in os.environ.get('VX_SYS_PATH', '').split(os.pathsep) if p]; "
+            "import pcbnew; pcbnew.KIID.SeedGenerator(int(sys.argv.pop(1))); "
             "from kikit.ui import cli; sys.argv[0] = 'kikit'; sys.exit(cli())", str(seed)]
 
 
