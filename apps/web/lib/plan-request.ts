@@ -30,11 +30,48 @@ export async function buildPlanRequest(supabase: Supabase, projectId: string, mo
   const stand = mode === "addendum" ? await addendumSituation(supabase, projectId) : null;
   if (mode === "addendum" && !stand) return { problem: "There is no plan in use yet: approve a plan first; an addendum continues it." } as const;
   const previous = mode === "fresh" ? null : await loadPreviousPlan(supabase, projectId, stand?.planId);
+  const answers = await ownerAnswers(supabase, projectId, previous);
+  if (!previous && answers.all.length) request.context = `${request.context ?? ""}\n\nThe owner's answers to the team's questions:\n${answers.all.join("\n")}`.trim();
   if (previous) {
     request.revise_from = { version: previous.version, summary: previous.summary, tasks: previous.tasks, deferred: previous.deferred, assumptions: previous.assumptions };
-    request.changes = loaded.changes?.items ?? [];
+    request.changes = [...(loaded.changes?.items ?? []), ...answers.changes];
     request.changed_refs = active.filter((r) => r.created_at <= previous.created_at && r.updated_at > previous.created_at).map((r) => r.ref_code);
     if (stand) request.addendum = stand.situation;
   }
   return { problem: null, request, active, stand, previous } as const;
+}
+
+const clip = (s: string | null | undefined, n: number) => { const t = (s ?? "").replace(/\s+/g, " ").trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
+
+/**
+ * The owner's answers on the Questions page, for the plan. A fresh plan gets them all as context. A revision or "Plan
+ * the way forward" gets, as changes, every answer given since the previous plan was made, and every answer given after
+ * the step that asked it had already finished on the team's recommendation: that step (and what builds on it) is done
+ * again when the answer differs, so the design follows the owner's choice instead of the assumption.
+ */
+async function ownerAnswers(supabase: Supabase, projectId: string, previous: { id: string; created_at: string } | null) {
+  const { data } = await supabase.from("project_questions").select("question, recommendation, answer, answered_at, task_id")
+    .eq("project_id", projectId).eq("status", "answered").order("answered_at", { ascending: false }).limit(80);
+  const rows = (data ?? []).reverse();
+  const all = rows.map((q) => `- Q: ${clip(q.question, 300)} A: ${clip(q.answer, 500)}`);
+  if (!previous || !rows.length) return { all, changes: [] as string[] };
+  const ids = [...new Set(rows.map((q) => q.task_id).filter((id): id is string => !!id))];
+  const { data: asked } = ids.length ? await supabase.from("tasks").select("id, key").in("id", ids) : { data: [] };
+  const keyOf = new Map((asked ?? []).map((t) => [t.id as string, t.key as string]));
+  const { data: done } = await supabase.from("tasks").select("key, completed_at").eq("plan_id", previous.id).eq("status", "complete");
+  const finishedAt = new Map((done ?? []).map((t) => [t.key as string, t.completed_at as string | null]));
+  const changes: string[] = [];
+  for (const q of rows) {
+    const key = q.task_id ? keyOf.get(q.task_id) : undefined;
+    const fin = key ? finishedAt.get(key) : undefined;
+    const late = !!fin && !!q.answered_at && q.answered_at > fin;
+    if (late) {
+      changes.push(`The owner answered after step ${key} had finished: "${clip(q.question, 300)}" Answer: "${clip(q.answer, 500)}". ` +
+        `The step went ahead on the recommendation "${clip(q.recommendation, 300)}". If the answer differs from that, return ${key} changed ` +
+        `(same key, its description saying what the answer changes) so it is done again following the answer, and change the later steps the answer also affects.`);
+    } else if (q.answered_at && q.answered_at > previous.created_at) {
+      changes.push(`The owner answered: "${clip(q.question, 300)}" Answer: "${clip(q.answer, 500)}". Make the plan follow it.`);
+    }
+  }
+  return { all, changes };
 }

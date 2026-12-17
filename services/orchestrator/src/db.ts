@@ -330,8 +330,9 @@ export class WorkerDb {
   }
 
   async answeredQuestions(projectId: string): Promise<{ question: string; answer: string }[]> {
-    const { data } = await this.client.from("project_questions").select("question, answer").eq("project_id", projectId).eq("status", "answered").order("answered_at").limit(60);
-    return (data ?? []).map((q) => ({ question: q.question, answer: q.answer ?? "" }));
+    const { data } = await this.client.from("project_questions").select("question, answer").eq("project_id", projectId).eq("status", "answered").order("answered_at", { ascending: false }).limit(60);
+    // The newest 60 (a late answer must not be cut off), told oldest first.
+    return (data ?? []).reverse().map((q) => ({ question: q.question, answer: q.answer ?? "" }));
   }
 
   /** The everyday-language summary of an execution and the owner questions it raised (new ones only). */
