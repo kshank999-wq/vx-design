@@ -2,6 +2,8 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { fail, requireUser } from "@/lib/auth";
+import { researchFileTasks } from "@/lib/file-research";
+import { refreshFileTasks } from "@/components/FileTasks";
 
 /** Ticks off a to-do, marks it not needed, or opens it again. */
 export async function setFileTask(projectId: string, id: string, status: "open" | "done" | "not_needed") {
@@ -12,4 +14,19 @@ export async function setFileTask(projectId: string, id: string, status: "open" 
   if (error) fail(path, error);
   revalidatePath(`/projects/${projectId}`, "layout");
   redirect(`${path}#item-${id}`);
+}
+
+/** "Look up at Mouser, DigiKey and Nexar": every open item's part checked at the distributors, datasheets fetched where allowed. */
+export async function researchParts(projectId: string) {
+  const path = `/projects/${projectId}/todo`;
+  const { supabase } = await requireUser();
+  const r = await researchFileTasks(supabase, projectId);
+  if (!r.items && r.errors.length) fail(path, r.errors[0]!);
+  await refreshFileTasks(supabase, projectId);
+  revalidatePath(`/projects/${projectId}`, "layout");
+  const msg = [`Looked up ${r.items} item(s) at the distributors.`,
+    r.saved ? `${r.saved} datasheet(s) fetched and attached to their parts.` : "",
+    r.notFound.length ? `Not found at any distributor (check the part number): ${r.notFound.join(", ")}.` : "",
+    r.errors.length ? `Some lookups failed: ${r.errors.join(" | ")}` : ""].filter(Boolean).join(" ");
+  redirect(`${path}?notice=${encodeURIComponent(msg)}`);
 }

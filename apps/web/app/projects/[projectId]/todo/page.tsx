@@ -6,7 +6,11 @@ import { PrintButton } from "@/components/PrintButton";
 import { SubmitButton } from "@/components/SubmitButton";
 import { refreshFileTasks } from "@/components/FileTasks";
 import { requireUser } from "@/lib/auth";
-import { setFileTask } from "./actions";
+import { researchParts, setFileTask } from "./actions";
+import type { Research } from "@/lib/file-research";
+
+/** Looking parts up at the distributors and fetching datasheets can take a minute. */
+export const maxDuration = 300;
 import { getLocale } from "@/lib/i18n";
 import { questionsWords } from "@/lib/questions-words";
 import { localeTag } from "@/lib/plan-card-words";
@@ -44,7 +48,7 @@ export default async function TodoPage({ params, searchParams }: {
   const { data: recent } = await supabase.from("project_references").select("id, filename, kind, identify_note, identified_at, part_id, created_at, project_parts(mpn)")
     .eq("project_id", projectId).in("kind", ["datasheet", "model_3d", "drawing", "other"]).gte("created_at", since).order("created_at", { ascending: false }).limit(40);
   const received = (recent ?? []).filter((r) => r.kind !== "other" || /\.(kicad_sym|kicad_mod)$/i.test(r.filename));
-  const { data: rows } = await supabase.from("owner_file_tasks").select("id, kind, mpn, manufacturer, title, why, where_to_look, status, created_at, closed_at, tasks(title)")
+  const { data: rows } = await supabase.from("owner_file_tasks").select("id, kind, mpn, manufacturer, title, why, where_to_look, status, created_at, closed_at, research, tasks(title)")
     .eq("project_id", projectId).order("created_at");
   const open = (rows ?? []).filter((r) => r.status === "open");
   const closed = (rows ?? []).filter((r) => r.status !== "open");
@@ -62,7 +66,13 @@ export default async function TodoPage({ params, searchParams }: {
       </div>
       <Banner error={error} notice={notice} />
       <p className="lead no-print">{T.todoLead[0]}<Link href={`/projects/${projectId}/inputs`}>{T.inputs}</Link>{T.todoLead[1]}</p>
-      {canEdit && <div className="no-print"><TodoUpload projectId={projectId} label={T.uploadOn} title={T.uploadTitle} hint={T.uploadHint} close={T.closeDialog} /></div>}
+      {canEdit && (
+        <div className="row tight wrap no-print">
+          <TodoUpload projectId={projectId} label={T.uploadOn} title={T.uploadTitle} hint={T.uploadHint} close={T.closeDialog} />
+          <form action={researchParts.bind(null, projectId)}><SubmitButton variant="secondary">{T.research}</SubmitButton></form>
+          <span className="small muted">{T.researchHint}</span>
+        </div>
+      )}
 
       {received.length > 0 && (
         <section className="card no-print todo-received" data-testid="todo-received">
@@ -95,6 +105,21 @@ export default async function TodoPage({ params, searchParams }: {
                   {r.why && <><dt>{T.why}</dt><dd>{r.why}</dd></>}
                   {r.where_to_look && <><dt>{T.where}</dt><dd>{r.where_to_look}</dd></>}
                   {step && <><dt>{T.askedBy}</dt><dd>{T.theStep(step)}</dd></>}
+                  {(() => {
+                    const rs = r.research as Research | null;
+                    if (!rs) return null;
+                    return <><dt>{T.distributors}</dt><dd>
+                      {!rs.found.length ? <span className="warn-text">{T.notFoundAll}</span> : <ul className="plain">
+                        {rs.found.map((f) => <li key={f.provider}><strong>{f.provider}</strong>: <span className="mono">{f.mpn}</span>{f.manufacturer ? ` · ${f.manufacturer}` : ""}{f.lifecycle !== "active" && f.lifecycle !== "unknown" ? ` · ${f.lifecycle}` : ""}
+                          {f.productUrl && <> · <a href={f.productUrl} target="_blank" rel="noreferrer">{T.productPage} ↗</a></>}
+                          {f.datasheetUrl && <> · <a href={f.datasheetUrl} target="_blank" rel="noreferrer">{T.datasheetLink} ↗</a></>}
+                          {f.has3d && <> · {f.cadUrl ? <a href={f.cadUrl} target="_blank" rel="noreferrer">{T.model3d} ↗</a> : `${T.model3d} ✓`}</>}</li>)}
+                        {rs.notFoundAt.length > 0 && <li className="muted small">{T.notAt(rs.notFoundAt.join(", "))}</li>}
+                      </ul>}
+                      {rs.datasheet === "saved" && <div className="small">{T.sheetSaved(rs.savedFile ?? "")}</div>}
+                      {r.kind === "3d_model" && rs.found.length > 0 && !rs.found.some((f) => f.cadUrl) && <div className="small muted">{T.cadHint}</div>}
+                    </dd></>;
+                  })()}
                   <dt>{T.added}</dt><dd>{new Date(r.created_at).toLocaleDateString(tag)}</dd>
                 </dl>
                 <div className="todo-assign">{T.assignedTo}<span className="todo-line" />{T.doneOn}<span className="todo-line short" /></div>

@@ -6,7 +6,7 @@ import { matchIdentity, normalizeMpn, sourcingProvidersFromEnv, type SourcingPro
 export interface LookedUp { identity: PartIdentity; source: string }
 
 let providers: SourcingProvider[] | null = null;
-const configured = () => (providers ??= sourcingProvidersFromEnv().filter((p) => p.configured() && p.id !== "fixture"));
+export const configured = () => (providers ??= sourcingProvidersFromEnv().filter((p) => p.configured() && p.id !== "fixture"));
 
 /** Whether any distributor is set up on this server (else only the saved catalog is consulted). */
 export const distributorsConfigured = () => configured().length > 0;
