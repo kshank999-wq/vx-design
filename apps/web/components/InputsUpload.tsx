@@ -125,9 +125,7 @@ export function InputsUpload({ projectId, mode, kinds, partId, partLabel }: {
           <label className="span2">{U.whereFrom}<textarea name="note" rows={2} aria-label={U.priorNote} /></label>
         </div>
       )}
-      {(mode === "partfiles" || mode === "part") && (
-        <label className="small nda-check"><input type="checkbox" name="nda" /> <strong>{U.nda}</strong><br /><span className="muted">{U.ndaHint}</span></label>
-      )}
+      {(mode === "partfiles" || mode === "part") && <p className="small muted">{U.ndaHint}</p>}
       <FilePicker label={mode === "part" ? U.filesFor(partLabel ?? "") : U.pickerLabel[mode] ?? U.pickerLabel.reference!} files={picked} onChange={setPicked} disabled={busy}
         accept={ACCEPT[mode]} />
       <div className="row">

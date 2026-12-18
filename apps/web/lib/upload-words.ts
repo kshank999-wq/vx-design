@@ -45,7 +45,7 @@ export const en = {
   filesFor: (p: string): string => `Files for ${p}`,
   uploading: "Uploading…",
   nda: "These files are under NDA: keep them in this project only",
-  ndaHint: "Otherwise part files (datasheets, 3D models, drawings, KiCad files) go into the VX Design parts library for every user, without your project or name.",
+  ndaHint: "Part files (datasheets, 3D models, drawings, KiCad files) also go into the VX Design parts library, so any project can use them without downloading them again.",
   submit: { specification: "Upload specifications", part: "Attach files", prior: "Add prior-work files", model: "Add part models", partfiles: "Upload and read the files", reference: "Add references" } as Record<string, string>,
 
   // One staged file
@@ -95,7 +95,7 @@ const fr: UploadWords = {
   filesFor: (p) => `Fichiers pour ${p}`,
   uploading: "Envoi…",
   nda: "Ces fichiers sont sous NDA : les garder dans ce projet seulement",
-  ndaHint: "Sinon, les fichiers de pièces (fiches techniques, modèles 3D, plans, fichiers KiCad) vont dans la bibliothèque de pièces VX Design pour tous les utilisateurs, sans votre projet ni votre nom.",
+  ndaHint: "Les fichiers de pièces (fiches techniques, modèles 3D, plans, fichiers KiCad) vont aussi dans la bibliothèque de pièces VX Design, pour que tout projet puisse s'en servir sans les retélécharger.",
   submit: { specification: "Téléverser les spécifications", part: "Joindre les fichiers", prior: "Ajouter les fichiers de travail antérieur", model: "Ajouter les modèles de pièces", partfiles: "Téléverser et lire les fichiers", reference: "Ajouter les références" },
 
   finishing: "Fin de l'envoi, puis soumission…",

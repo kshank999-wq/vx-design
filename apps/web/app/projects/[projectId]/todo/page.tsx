@@ -6,7 +6,7 @@ import { PrintButton } from "@/components/PrintButton";
 import { SubmitButton } from "@/components/SubmitButton";
 import { refreshFileTasks } from "@/components/FileTasks";
 import { requireUser } from "@/lib/auth";
-import { askAboutItem, checkDuplicates, researchParts, setFileTask, setFileTasks, setReferenceNda, useLibraryFile } from "./actions";
+import { askAboutItem, checkDuplicates, researchParts, setFileTask, setFileTasks, useLibraryFile } from "./actions";
 import { answers, groupRequests, partKey, samePart } from "@vx/planning";
 import type { Research } from "@/lib/file-research";
 
@@ -123,9 +123,7 @@ export default async function TodoPage({ params, searchParams }: {
               <li key={r.id}><span className="mono">{r.filename}</span> <span className="pill small">{role.type}</span>{" "}
                 <span className={mpn ? "small" : r.identified_at ? "small warn-text" : "small muted"}>
                   {mpn ? T.usedFor(mpn, role.how) : r.identified_at ? T.noMatch(r.identify_note ?? "") : T.waitingRead}</span>
-                {" "}<span className={r.nda ? "pill small nda-pill" : "pill small lib-pill"}>{r.nda ? T.ndaKept : T.inLibrary}</span>
-                {canEdit && <form action={setReferenceNda.bind(null, projectId, r.id, !r.nda)} style={{ display: "inline", marginLeft: 6 }}>
-                  <SubmitButton variant="secondary">{r.nda ? T.shareIt : T.markNda}</SubmitButton></form>}</li>
+                {mpn && !r.nda && <>{" "}<span className="pill small lib-pill">{T.inLibrary}</span></>}</li>
             );
           })}</ul>
         </section>

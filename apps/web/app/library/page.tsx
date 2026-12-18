@@ -23,7 +23,7 @@ export default async function LibraryPage({ searchParams }: { searchParams: Prom
       <p className="crumbs"><Link href="/projects">Projects</Link> /</p>
       <h1>Parts library</h1>
       <p className="muted">Datasheets, 3D models, drawings and KiCad files for parts, shared by every VX Design project so each part&apos;s files are
-        found once. Files a project marks as under NDA stay in that project. A part&apos;s files show here without the project or person they came from.
+        found once. Every part file a project uploads is added here, so future projects have it on hand.
         To use a file in a project, choose <strong>Use it</strong> on that project&apos;s To do list, or download it here.</p>
       <form className="row card" role="search">
         <input name="q" defaultValue={q} placeholder="Part number, maker or file name" aria-label="Search the parts library" style={{ flex: 1 }} />
