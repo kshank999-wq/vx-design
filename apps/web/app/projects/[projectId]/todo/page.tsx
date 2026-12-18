@@ -16,6 +16,7 @@ import { getLocale } from "@/lib/i18n";
 import { questionsWords } from "@/lib/questions-words";
 import { localeTag } from "@/lib/plan-card-words";
 import { OpenTodoUpload, TodoUpload } from "@/components/TodoUpload";
+import { DictateButton } from "@/components/VoiceTools";
 import { matchUnplacedFiles } from "@/lib/part-file-match";
 import { partFileRole } from "@/lib/reference-kinds";
 
@@ -174,8 +175,8 @@ export default async function TodoPage({ params, searchParams }: {
                   <details className="todo-ask">
                     <summary className="btn btn-small btn-secondary">{T.askQuestion}</summary>
                     <form action={askAboutItem.bind(null, projectId, r.id)} className="todo-ask-form">
-                      <textarea name="message" rows={3} required placeholder={T.todoAskPlaceholder} aria-label={T.askQuestion} />
-                      <SubmitButton>{T.askSend}</SubmitButton>
+                      <textarea id={`ask-${r.id}`} name="message" rows={3} required placeholder={T.todoAskPlaceholder} aria-label={T.askQuestion} />
+                      <div className="row tight wrap"><SubmitButton>{T.askSend}</SubmitButton><DictateButton target={`ask-${r.id}`} label={T.dictate} /></div>
                       <span className="small muted">{T.askHint}</span>
                     </form>
                   </details>
