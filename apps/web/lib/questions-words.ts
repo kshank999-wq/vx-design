@@ -108,6 +108,11 @@ export const en = {
   notNeeded: "Not needed",
   closed: (n: number): string => `Done or not needed (${n})`,
   doneWord: "done",
+  gotIt: (file: string, date: string) => `Received${file ? `: ${file}` : ""} (${date}). Check it, then press Done to close this item.`,
+  askQuestion: "Ask a question",
+  todoAskPlaceholder: "e.g. Which variant do you need: 60 or 120 positions? Is the mating half needed too?",
+  askSend: "Ask the design agent",
+  askHint: "The design agent answers in the chat on the left, knowing this item and its part.",
   notNeededWord: "not needed",
   openAgain: "Open again",
 };
@@ -214,6 +219,11 @@ const fr: QuestionsWords = {
   notNeeded: "Pas nécessaire",
   closed: (n) => `Faits ou pas nécessaires (${n})`,
   doneWord: "fait",
+  gotIt: (file: string, date: string) => `Reçu${file ? ` : ${file}` : ""} (${date}). Vérifiez-le, puis appuyez sur Fait pour fermer cet élément.`,
+  askQuestion: "Poser une question",
+  todoAskPlaceholder: "p. ex. Quelle variante faut-il : 60 ou 120 positions ? Faut-il aussi la contrepartie ?",
+  askSend: "Demander à l'agent de conception",
+  askHint: "L'agent de conception répond dans la discussion à gauche, en connaissant cet élément et sa pièce.",
   notNeededWord: "pas nécessaire",
   openAgain: "Rouvrir",
 };

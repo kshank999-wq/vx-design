@@ -6,7 +6,7 @@ import { PrintButton } from "@/components/PrintButton";
 import { SubmitButton } from "@/components/SubmitButton";
 import { refreshFileTasks } from "@/components/FileTasks";
 import { requireUser } from "@/lib/auth";
-import { researchParts, setFileTask } from "./actions";
+import { askAboutItem, researchParts, setFileTask } from "./actions";
 import type { Research } from "@/lib/file-research";
 
 /** Looking parts up at the distributors and fetching datasheets can take a minute. */
@@ -52,7 +52,7 @@ export default async function TodoPage({ params, searchParams }: {
   const { data: recent } = await supabase.from("project_references").select("id, filename, kind, identify_note, identified_at, part_id, created_at, project_parts(mpn)")
     .eq("project_id", projectId).in("kind", ["datasheet", "model_3d", "drawing", "other"]).gte("created_at", since).order("created_at", { ascending: false }).limit(40);
   const received = (recent ?? []).filter((r) => r.kind !== "other" || /\.(kicad_sym|kicad_mod)$/i.test(r.filename));
-  const { data: rows } = await supabase.from("owner_file_tasks").select("id, kind, mpn, manufacturer, title, why, where_to_look, status, created_at, closed_at, research, tasks(title)")
+  const { data: rows } = await supabase.from("owner_file_tasks").select("id, kind, mpn, manufacturer, title, why, where_to_look, status, created_at, closed_at, research, received_at, received_file, tasks(title)")
     .eq("project_id", projectId).order("created_at");
   const open = (rows ?? []).filter((r) => r.status === "open");
   const closed = (rows ?? []).filter((r) => r.status !== "open");
@@ -100,8 +100,8 @@ export default async function TodoPage({ params, searchParams }: {
           const q = encodeURIComponent([r.mpn, r.manufacturer, SEARCH[r.kind] ?? ""].filter(Boolean).join(" "));
           const step = (r.tasks as unknown as { title: string } | null)?.title;
           return (
-            <li key={r.id} id={`item-${r.id}`} className="todo-item">
-              <div className="todo-check" aria-hidden="true" />
+            <li key={r.id} id={`item-${r.id}`} className={r.received_at ? "todo-item todo-received-item" : "todo-item"}>
+              <div className={r.received_at ? "todo-check checked" : "todo-check"} aria-hidden="true">{r.received_at ? "✓" : null}</div>
               <div className="todo-body">
                 <div className="todo-title"><span className="todo-n">{i + 1}.</span> <strong>{r.title}</strong> <span className="pill">{T.kind[r.kind] ?? r.kind}</span></div>
                 <dl className="todo-facts">
@@ -129,12 +129,23 @@ export default async function TodoPage({ params, searchParams }: {
                   })()}
                   <dt>{T.added}</dt><dd>{new Date(r.created_at).toLocaleDateString(tag)}</dd>
                 </dl>
+                {r.received_at && <p className="todo-got" data-testid="todo-got">✓ {T.gotIt(r.received_file ?? "", new Date(r.received_at).toLocaleDateString(tag))}</p>}
                 <div className="todo-assign">{T.assignedTo}<span className="todo-line" />{T.doneOn}<span className="todo-line short" /></div>
                 <div className="row tight wrap no-print">
                   {r.mpn && <a className="btn btn-small" href={`https://www.google.com/search?q=${q}`} target="_blank" rel="noreferrer">{T.searchWeb}</a>}
                   {canEdit ? <OpenTodoUpload label={T.uploadOn} /> : <Link className="btn btn-small" href={`/projects/${projectId}/inputs`}>{T.uploadOn}</Link>}
-                  {canEdit && <form action={setFileTask.bind(null, projectId, r.id, "done")}><SubmitButton variant="secondary">{T.done}</SubmitButton></form>}
+                  {canEdit && <form action={setFileTask.bind(null, projectId, r.id, "done")}><SubmitButton variant={r.received_at ? "go" : "secondary"}>{T.done}</SubmitButton></form>}
                   {canEdit && <form action={setFileTask.bind(null, projectId, r.id, "not_needed")}><SubmitButton variant="secondary">{T.notNeeded}</SubmitButton></form>}
+                  {r.status === "open" && (
+                    <details className="todo-ask">
+                      <summary className="btn btn-small btn-secondary">{T.askQuestion}</summary>
+                      <form action={askAboutItem.bind(null, projectId, r.id)} className="todo-ask-form">
+                        <textarea name="message" rows={3} required placeholder={T.todoAskPlaceholder} aria-label={T.askQuestion} />
+                        <SubmitButton>{T.askSend}</SubmitButton>
+                        <span className="small muted">{T.askHint}</span>
+                      </form>
+                    </details>
+                  )}
                 </div>
               </div>
             </li>

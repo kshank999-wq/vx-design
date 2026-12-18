@@ -956,3 +956,14 @@ main.plan-overview { max-width: 1400px; display: grid; grid-template-columns: mi
 @keyframes chat-awaiting-pulse { 50% { box-shadow: 0 0 0 2px var(--surface), 0 0 0 7px rgba(217, 119, 6, .25); } }
 @media (prefers-reduced-motion: reduce) { .chat-awaiting-dot { animation: none; } }
 @media (prefers-color-scheme: dark) { .msg-awaiting-label, .chat-side-unfold.awaiting { color: #fbbf24; } }
+
+/* To do: a received file ticks the box; the item stays until Done. "Ask a question" opens under the buttons. */
+.todo-check.checked { background: #16a34a; border-color: #16a34a; color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 15px; line-height: 1; }
+.todo-received-item { border-left-color: #0ea5e9; }
+.todo-got { margin: 6px 0; padding: 6px 10px; border-radius: 6px; background: #ecfdf5; color: #065f46; font-weight: 600; }
+.todo-ask { margin-left: auto; }
+.todo-ask > summary { list-style: none; cursor: pointer; }
+.todo-ask > summary::-webkit-details-marker { display: none; }
+.todo-ask-form { display: grid; gap: 6px; margin-top: 8px; min-width: min(420px, 80vw); }
+.todo-ask-form textarea { width: 100%; }
+@media print { .todo-ask { display: none; } }
