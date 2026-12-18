@@ -1,4 +1,4 @@
-import type { Usage } from "@vx/planning";
+import { groupRequests, type Usage } from "@vx/planning";
 import { moldable, requiredDraft, routeLine } from "@vx/dfm";
 /**
  * The worker's view of the database. Every state change goes through a Postgres function
@@ -342,8 +342,15 @@ export class WorkerDb {
     if (error) throw new Error(`digest: ${error.message}`);
     const { error: et } = await this.client.from("tasks").update({ plain_summary: d.summary.slice(0, 2000) }).eq("id", taskId);
     if (et) throw new Error(`digest on task: ${et.message}`);
-    // Files the owner can download from a manufacturer's site: a to-do for them (one per part and kind).
+    // Files the owner can download from a manufacturer's site: a to-do for them (one per part). A part already on the list,
+    // or already done, under any wording or spelling of its number, is not asked for again.
+    const { data: had } = await this.client.from("owner_file_tasks").select("id, kind, mpn, title").eq("project_id", projectId).in("status", ["open", "done"]);
+    const known = (had ?? []).map((h) => ({ id: String(h.id), kind: String(h.kind), mpn: h.mpn as string | null, title: String(h.title) }));
     for (const f of (d.file_requests ?? []).filter((x) => x.title.trim().length >= 3)) {
+      const me = { id: "new", kind: f.kind, mpn: f.mpn?.trim() || null, title: f.title };
+      const same = known.filter((k) => k.kind === f.kind);
+      if (same.length && groupRequests([...same, me]).some((g) => g.length > 1 && g.includes(me))) continue;
+      known.push(me);
       // A request already on the list (same part and kind) is a duplicate-key error: ignored.
       await this.client.from("owner_file_tasks").insert({
         project_id: projectId, task_id: taskId, kind: f.kind, mpn: f.mpn?.trim() || null, manufacturer: f.manufacturer?.trim() || null,

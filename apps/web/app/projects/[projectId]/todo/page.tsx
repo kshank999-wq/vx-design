@@ -6,8 +6,8 @@ import { PrintButton } from "@/components/PrintButton";
 import { SubmitButton } from "@/components/SubmitButton";
 import { refreshFileTasks } from "@/components/FileTasks";
 import { requireUser } from "@/lib/auth";
-import { askAboutItem, researchParts, setFileTask, setFileTasks } from "./actions";
-import { answers, groupRequests, partKey, samePart } from "@/lib/todo-groups";
+import { askAboutItem, checkDuplicates, researchParts, setFileTask, setFileTasks } from "./actions";
+import { answers, groupRequests, partKey, samePart } from "@vx/planning";
 import type { Research } from "@/lib/file-research";
 
 /** Looking parts up at the distributors and fetching datasheets can take a minute. */
@@ -62,7 +62,7 @@ export default async function TodoPage({ params, searchParams }: {
   const { data: recent } = await supabase.from("project_references").select("id, filename, kind, identify_note, identified_at, part_id, created_at, project_parts(mpn)")
     .eq("project_id", projectId).in("kind", ["datasheet", "model_3d", "drawing", "other"]).gte("created_at", since).order("created_at", { ascending: false }).limit(40);
   const received = (recent ?? []).filter((r) => r.kind !== "other" || /\.(kicad_sym|kicad_mod)$/i.test(r.filename));
-  const { data: rows } = await supabase.from("owner_file_tasks").select("id, kind, mpn, manufacturer, title, why, where_to_look, status, created_at, closed_at, research, received_at, received_file, tasks(title)")
+  const { data: rows } = await supabase.from("owner_file_tasks").select("id, kind, mpn, manufacturer, title, why, where_to_look, status, created_at, closed_at, closed_note, research, received_at, received_file, tasks(title)")
     .eq("project_id", projectId).order("created_at");
   const open = (rows ?? []).filter((r) => r.status === "open");
   // The same part asked for by several steps (or under another spelling of its number) is one card.
@@ -97,6 +97,7 @@ export default async function TodoPage({ params, searchParams }: {
         <div className="row tight wrap no-print">
           <TodoUpload projectId={projectId} label={T.uploadOn} title={T.uploadTitle} hint={T.uploadHint} close={T.closeDialog} />
           <form action={researchParts.bind(null, projectId)}><SubmitButton variant="secondary">{T.research}</SubmitButton></form>
+          <form action={checkDuplicates.bind(null, projectId)}><SubmitButton variant="secondary">{T.checkDupes}</SubmitButton></form>
           <span className="small muted">{T.researchHint}</span>
         </div>
       )}
@@ -190,6 +191,7 @@ export default async function TodoPage({ params, searchParams }: {
           <summary>{T.closed(closed.length)}</summary>
           <ul className="list">{closed.map((r) => (
             <li key={r.id}>{r.status === "done" ? "✓" : "–"} {r.title} <span className="muted small">· {r.status === "done" ? T.doneWord : T.notNeededWord}{r.closed_at ? ` ${new Date(r.closed_at).toLocaleDateString(tag)}` : ""}</span>
+              {r.closed_note && <div className="small muted">{r.closed_note}</div>}
               {canEdit && <form action={setFileTask.bind(null, projectId, r.id, "open")} style={{ display: "inline", marginLeft: 8 }}><SubmitButton variant="secondary">{T.openAgain}</SubmitButton></form>}</li>))}</ul>
         </details>
       )}

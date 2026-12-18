@@ -5,12 +5,13 @@ import { fail, requireUser } from "@/lib/auth";
 import { researchFileTasks } from "@/lib/file-research";
 import { refreshFileTasks } from "@/components/FileTasks";
 import { askAndPost, questionProblem } from "@/lib/chat";
+import { groupRequests } from "@vx/planning";
 
 /** Ticks off a to-do, marks it not needed, or opens it again. */
 export async function setFileTask(projectId: string, id: string, status: "open" | "done" | "not_needed") {
   const path = `/projects/${projectId}/todo`;
   const { supabase } = await requireUser();
-  const { error } = await supabase.from("owner_file_tasks").update({ status, closed_at: status === "open" ? null : new Date().toISOString() })
+  const { error } = await supabase.from("owner_file_tasks").update({ status, closed_at: status === "open" ? null : new Date().toISOString(), closed_note: null })
     .eq("id", id).eq("project_id", projectId);
   if (error) fail(path, error);
   revalidatePath(`/projects/${projectId}`, "layout");
@@ -58,4 +59,42 @@ export async function askAboutItem(projectId: string, id: string, form: FormData
   if (err) fail(path, err);
   revalidatePath(`/projects/${projectId}`, "layout");
   redirect(`${path}?notice=${encodeURIComponent("Your question went to the design agent. Its answer is in the chat on the left.")}#item-${id}`);
+}
+
+/**
+ * "Check for duplicates": a part asked for again by a later step is closed when an earlier request for it was already done,
+ * and several open requests for the same part become one (the oldest stays). Each closed item says what it repeats, and
+ * can be opened again from the closed list.
+ */
+export async function checkDuplicates(projectId: string) {
+  const path = `/projects/${projectId}/todo`;
+  const { supabase } = await requireUser();
+  const { data: rows, error } = await supabase.from("owner_file_tasks").select("id, kind, mpn, title, status, closed_at, created_at")
+    .eq("project_id", projectId).in("status", ["open", "done"]).order("created_at");
+  if (error) fail(path, error);
+  const now = new Date().toISOString();
+  let repeats = 0, merged = 0;
+  // Within one kind: a datasheet already in hand does not answer a request for the part's 3D model.
+  const kinds = [...new Set((rows ?? []).map((r) => r.kind))];
+  for (const g of kinds.flatMap((k) => groupRequests((rows ?? []).filter((r) => r.kind === k)))) {
+    const open = g.filter((r) => r.status === "open");
+    if (!open.length) continue;
+    const done = g.filter((r) => r.status === "done").sort((a, b) => String(b.closed_at).localeCompare(String(a.closed_at)))[0];
+    const close = done ? open : open.slice(1);
+    for (const r of close) {
+      const note = done
+        ? `Already done${done.closed_at ? ` on ${new Date(done.closed_at).toISOString().slice(0, 10)}` : ""}: ${done.title}`
+        : `Same part as: ${open[0]!.title}`;
+      const { error: e } = await supabase.from("owner_file_tasks").update({ status: done ? "done" : "not_needed", closed_at: now, closed_note: note })
+        .eq("id", r.id).eq("project_id", projectId).eq("status", "open");
+      if (e) fail(path, e);
+      if (done) repeats++; else merged++;
+    }
+  }
+  revalidatePath(`/projects/${projectId}`, "layout");
+  const msg = !repeats && !merged ? "No duplicates found."
+    : [repeats ? `${repeats} request(s) repeated a part you had already done, so they were closed.` : "",
+       merged ? `${merged} request(s) asked again for a part already on the list, so they were merged into it.` : "",
+       "Each one says why under Closed, where you can open it again."].filter(Boolean).join(" ");
+  redirect(`${path}?notice=${encodeURIComponent(msg)}`);
 }
