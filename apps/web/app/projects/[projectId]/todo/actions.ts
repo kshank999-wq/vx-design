@@ -5,7 +5,8 @@ import { fail, requireUser } from "@/lib/auth";
 import { researchFileTasks } from "@/lib/file-research";
 import { refreshFileTasks } from "@/components/FileTasks";
 import { askAndPost, questionProblem } from "@/lib/chat";
-import { groupRequests } from "@vx/planning";
+import { groupRequests, partKey, samePart } from "@vx/planning";
+import { matchUnplacedFiles } from "@/lib/part-file-match";
 
 /** Ticks off a to-do, marks it not needed, or opens it again. */
 export async function setFileTask(projectId: string, id: string, status: "open" | "done" | "not_needed") {
@@ -97,4 +98,44 @@ export async function checkDuplicates(projectId: string) {
        merged ? `${merged} request(s) asked again for a part already on the list, so they were merged into it.` : "",
        "Each one says why under Closed, where you can open it again."].filter(Boolean).join(" ");
   redirect(`${path}?notice=${encodeURIComponent(msg)}`);
+}
+
+/** A received file kept in this project only (NDA), or shared in the VX Design parts library. */
+export async function setReferenceNda(projectId: string, referenceId: string, nda: boolean) {
+  const path = `/projects/${projectId}/todo`;
+  const { supabase } = await requireUser();
+  const { error } = await supabase.rpc("set_reference_nda", { p_id: referenceId, p_nda: nda });
+  if (error) fail(path, error);
+  revalidatePath(path);
+  redirect(`${path}?notice=${encodeURIComponent(nda ? "Kept in this project only (NDA)." : "Shared in the VX Design parts library.")}`);
+}
+
+/** "Use it": a file from the VX Design parts library copied into this project and attached to the part it is for. */
+export async function useLibraryFile(projectId: string, libraryId: string, mpn: string) {
+  const path = `/projects/${projectId}/todo`;
+  const { supabase } = await requireUser();
+  const { data: rows, error } = await supabase.rpc("library_file", { p_id: libraryId });
+  const f = (rows as { storage_path: string; filename: string; mime_type: string | null; kind: string; sha256: string; size_bytes: number }[] | null)?.[0];
+  if (error || !f) fail(path, error ?? "That file is no longer in the parts library.");
+  const { data: blob, error: de } = await supabase.storage.from("project-files").download(f.storage_path);
+  if (de || !blob) fail(path, de ?? "The library file could not be read.");
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  const dest = `${projectId}/references/${f.sha256.slice(0, 16)}-${f.filename.replace(/[^\w.-]+/g, "_").slice(-120)}`;
+  const mime = f.mime_type || "application/octet-stream";
+  const { error: ue } = await supabase.storage.from("project-files").upload(dest, bytes, { contentType: mime, upsert: false });
+  if (ue && !/exists|duplicate/i.test(ue.message)) fail(path, ue);
+  const { data: refId, error: ae } = await supabase.rpc("add_project_reference", {
+    p_project: projectId, p_kind: f.kind, p_title: f.filename.replace(/\.[^.]+$/, ""), p_note: `From the VX Design parts library (${mpn})`,
+    p_filename: f.filename, p_path: dest, p_sha256: f.sha256, p_size: bytes.length, p_mime: mime,
+  });
+  if (ae && !/already a reference/.test(ae.message)) fail(path, ae);
+  if (refId) {
+    const { data: parts } = await supabase.from("project_parts").select("id, mpn").eq("project_id", projectId);
+    const part = (parts ?? []).find((p) => samePart(partKey(p.mpn), partKey(mpn)));
+    if (part) await supabase.rpc("attach_reference_to_part", { p_reference: refId as string, p_part: part.id });
+    else await matchUnplacedFiles(supabase, projectId).catch(() => []);
+  }
+  await refreshFileTasks(supabase, projectId);
+  revalidatePath(`/projects/${projectId}`, "layout");
+  redirect(`${path}?notice=${encodeURIComponent(`${f.filename} copied from the parts library into this project. Check it, then press Done.`)}`);
 }

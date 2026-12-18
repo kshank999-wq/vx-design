@@ -34,7 +34,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const locale = await getLocale();
   const t = chrome(locale);
   const links = [
-    ...(email ? [{ href: "/projects", label: t.projects }, { href: "/knowledge", label: t.knowledge }] : []),
+    ...(email ? [{ href: "/projects", label: t.projects }, { href: "/knowledge", label: t.knowledge }, { href: "/library", label: t.partsLibrary }] : []),
     ...(directory ? [{ href: "/suppliers", label: t.suppliers }] : []),
     ...((invites as unknown[] | null)?.length ? [{ href: "/supplier", label: t.supplierPortal }] : []),
     ...(email ? [{ href: "/account", label: t.account }] : []),

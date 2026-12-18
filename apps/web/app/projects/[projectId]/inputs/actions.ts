@@ -37,7 +37,7 @@ async function staged(supabase: Awaited<ReturnType<typeof requireUser>>["supabas
 
 type Supa = Awaited<ReturnType<typeof requireUser>>["supabase"];
 /** Stores one file as a project reference (checked, content-addressed); returns its id or a problem. */
-async function storeReference(supabase: Supa, projectId: string, name: string, mime: string, bytes: Uint8Array, kind: string, title: string, note: string | null):
+async function storeReference(supabase: Supa, projectId: string, name: string, mime: string, bytes: Uint8Array, kind: string, title: string, note: string | null, nda = false):
     Promise<{ id: string } | { problem: string } | { duplicate: true }> {
   const refused = uploadProblem(name, bytes, POLICIES.reference);
   if (refused) return { problem: `${name}: ${refused}` };
@@ -53,6 +53,10 @@ async function storeReference(supabase: Supa, projectId: string, name: string, m
     if (/already a reference/.test(error.message)) return { duplicate: true };
     if (!upErr) await supabase.storage.from("project-files").remove([path]);
     return { problem: `${name}: ${error.message}` };
+  }
+  if (nda) {
+    const { error: ne } = await supabase.rpc("set_reference_nda", { p_id: data as string, p_nda: true });
+    if (ne) return { problem: `${name}: stored, but it could not be marked NDA (${ne.message}). Mark it NDA on the To do page or remove it.` };
   }
   return { id: data as string };
 }
@@ -131,7 +135,7 @@ async function openArchive(name: string, bytes: Uint8Array, depth = 0): Promise<
  * become part files, each noted with the package it came from, so a model with no part number in it can still be
  * matched to the part its own package describes. A model too large to store as it is (over 45 MB) is stored compressed.
  */
-async function expandPackage(supabase: Supa, projectId: string, zipName: string, bytes: Uint8Array, folder?: string): Promise<{ added: number; duplicates: number; skipped: number; problems: string[]; left: string[]; kept: string[] }> {
+async function expandPackage(supabase: Supa, projectId: string, zipName: string, bytes: Uint8Array, folder?: string, nda = false): Promise<{ added: number; duplicates: number; skipped: number; problems: string[]; left: string[]; kept: string[] }> {
   const pkg = zipName.replace(/(\.tar)?\.(zip|7z|rar|tar|gz|tgz|bz2|tbz2?|xz|txz)$/i, "");
   const { files, problems, left } = await openArchive(zipName, bytes);
   const kept: string[] = [];
@@ -151,14 +155,14 @@ async function expandPackage(supabase: Supa, projectId: string, zipName: string,
       store = `${name}.zip`; mime = "application/zip"; title = `${title} (compressed, ${Math.round(f.bytes.length / 1048576)} MB unpacked)`;
       if (data.length > 45 * 1048576) { problems.push(`${name}: ${Math.round(f.bytes.length / 1048576)} MB, too large to store even compressed`); continue; }
     }
-    const r = await storeReference(supabase, projectId, store, mime, data, kind, title, `From the package ${folder ? `${folder}/${pkg}` : pkg}`);
+    const r = await storeReference(supabase, projectId, store, mime, data, kind, title, `From the package ${folder ? `${folder}/${pkg}` : pkg}`, nda);
     if ("problem" in r) problems.push(r.problem); else if ("duplicate" in r) duplicates++; else { added++; kept.push(partFileRole(name).type); }
   }
   return { added, duplicates, skipped: Math.max(0, files.length - 200), problems, left: leftOutSummary(left), kept };
 }
 
 /** A part package (ZIP) dropped on Parts chosen: opened, its datasheets and models stored as part files. */
-export async function addPartPackage(projectId: string, ref: string, name: string, type: string, folder?: string): Promise<UploadOutcome> {
+export async function addPartPackage(projectId: string, ref: string, name: string, type: string, folder?: string, nda = false): Promise<UploadOutcome> {
   const { supabase } = await requireUser();
   try {
     const file = await staged(supabase, ref, name, type);
@@ -166,7 +170,7 @@ export async function addPartPackage(projectId: string, ref: string, name: strin
     const bytes = new Uint8Array(await file.arrayBuffer());
     const refused = uploadProblem(name, bytes, POLICIES.reference);
     if (refused) return { ok: false, message: `${name}: ${refused}` };
-    const r = await expandPackage(supabase, projectId, name, bytes, folder);
+    const r = await expandPackage(supabase, projectId, name, bytes, folder, nda);
     revalidatePath(base(projectId));
     const out = r.left.length ? `; left out: ${r.left.join("; ")}` : "";
     if (!r.added) return { ok: !!r.duplicates, message: r.duplicates ? `${name}: its files were already here${out}`
@@ -253,7 +257,7 @@ export async function extractAll(projectId: string) {
 }
 
 /** A mock-up, sketch, drawing or prior-work file staged by the browser: checked, stored under references/ and numbered. */
-export async function addReference(projectId: string, ref: string, name: string, type: string, kind: string, title: string, note: string, partId?: string): Promise<UploadOutcome> {
+export async function addReference(projectId: string, ref: string, name: string, type: string, kind: string, title: string, note: string, partId?: string, nda = false): Promise<UploadOutcome> {
   const { supabase } = await requireUser();
   try {
     if (!REFERENCE_KINDS.some(([k]) => k === kind)) return { ok: false, message: "Choose what kind of reference this is." };
@@ -274,6 +278,10 @@ export async function addReference(projectId: string, ref: string, name: string,
     if (error) {
       if (!upErr) await supabase.storage.from("project-files").remove([path]);
       return { ok: false, message: `${name}: ${error.message}` };
+    }
+    if (nda) {
+      const { error: ne } = await supabase.rpc("set_reference_nda", { p_id: data as string, p_nda: true });
+      if (ne) return { ok: false, message: `${name}: stored, but it could not be marked NDA (${ne.message}). Mark it NDA on the To do page or remove it.` };
     }
     if (partId) {
       const { error: attErr } = await supabase.rpc("attach_reference_to_part", { p_reference: data as string, p_part: partId });

@@ -47,6 +47,7 @@ export function InputsUpload({ projectId, mode, kinds, partId, partLabel }: {
     e.preventDefault();
     const form = e.currentTarget;
     const data = new FormData(form);
+    const nda = data.get("nda") === "on";
     // A folder can hold anything: keep the types this box takes (specifications are explained one by one below).
     const exts = (ACCEPT[mode] ?? "").split(",").map((x) => x.trim().toLowerCase());
     const takes = (f: File) => mode === "specification" || exts.some((x) => f.name.toLowerCase().endsWith(x));
@@ -78,12 +79,12 @@ export function InputsUpload({ projectId, mode, kinds, partId, partLabel }: {
       let r: UploadOutcome;
       try {
         r = mode === "specification" ? await addSpecification(projectId, ref, f.name, f.type)
-          : mode !== "prior" && IS_ARCHIVE.test(f.name) ? (unpacked++, await addPartPackage(projectId, ref, f.name, f.type, folderOf(f)))
+          : mode !== "prior" && IS_ARCHIVE.test(f.name) ? (unpacked++, await addPartPackage(projectId, ref, f.name, f.type, folderOf(f), nda))
           : mode === "partfiles" ? await addReference(projectId, ref, f.name, f.type,
               looksLikeDrawing(f.name) ? "drawing" : KICAD_FILE.test(f.name) ? "other" : /\.(pdf|docx|txt|md)$/i.test(f.name) ? "datasheet" : partFileKind(f.name),
               `${KICAD_FILE.test(f.name) ? `${partFileRole(f.name).type}: ` : ""}${f.name.replace(/\.[^.]+$/, "")}`,
-              folderOf(f) ? `From the package ${folderOf(f)}` : "")
-          : mode === "part" ? await addReference(projectId, ref, f.name, f.type, partFileKind(f.name), `${partLabel ?? U.part}: ${f.name.replace(/\.[^.]+$/, "")}`, note, partId)
+              folderOf(f) ? `From the package ${folderOf(f)}` : "", undefined, nda)
+          : mode === "part" ? await addReference(projectId, ref, f.name, f.type, partFileKind(f.name), `${partLabel ?? U.part}: ${f.name.replace(/\.[^.]+$/, "")}`, note, partId, nda)
           : mode === "prior" ? await addReference(projectId, ref, f.name, f.type, "prior_design", files.length === 1 ? title : "", note)
           : mode === "model" ? await addReference(projectId, ref, f.name, f.type, "model_3d", files.length === 1 ? title : "", note)
           : await addReference(projectId, ref, f.name, f.type, kind, files.length === 1 ? title : "", note);
@@ -123,6 +124,9 @@ export function InputsUpload({ projectId, mode, kinds, partId, partLabel }: {
           <label>{U.titleOne}<input name="title" aria-label={U.priorTitle} /></label>
           <label className="span2">{U.whereFrom}<textarea name="note" rows={2} aria-label={U.priorNote} /></label>
         </div>
+      )}
+      {(mode === "partfiles" || mode === "part") && (
+        <label className="small nda-check"><input type="checkbox" name="nda" /> <strong>{U.nda}</strong><br /><span className="muted">{U.ndaHint}</span></label>
       )}
       <FilePicker label={mode === "part" ? U.filesFor(partLabel ?? "") : U.pickerLabel[mode] ?? U.pickerLabel.reference!} files={picked} onChange={setPicked} disabled={busy}
         accept={ACCEPT[mode]} />

@@ -6,7 +6,7 @@ import { PrintButton } from "@/components/PrintButton";
 import { SubmitButton } from "@/components/SubmitButton";
 import { refreshFileTasks } from "@/components/FileTasks";
 import { requireUser } from "@/lib/auth";
-import { askAboutItem, checkDuplicates, researchParts, setFileTask, setFileTasks } from "./actions";
+import { askAboutItem, checkDuplicates, researchParts, setFileTask, setFileTasks, setReferenceNda, useLibraryFile } from "./actions";
 import { answers, groupRequests, partKey, samePart } from "@vx/planning";
 import type { Research } from "@/lib/file-research";
 
@@ -60,7 +60,7 @@ export default async function TodoPage({ params, searchParams }: {
   if (canEdit) { await matchUnplacedFiles(supabase, projectId).catch(() => []); await refreshFileTasks(supabase, projectId); }
   // The receipt: every part file uploaded lately, what it was taken as, and the part it went to (or why none).
   const since = new Date(Date.now() - 30 * 86_400_000).toISOString();
-  const { data: recent } = await supabase.from("project_references").select("id, filename, kind, identify_note, identified_at, part_id, created_at, project_parts(mpn)")
+  const { data: recent } = await supabase.from("project_references").select("id, filename, kind, nda, identify_note, identified_at, part_id, created_at, project_parts(mpn)")
     .eq("project_id", projectId).in("kind", ["datasheet", "model_3d", "drawing", "other"]).gte("created_at", since).order("created_at", { ascending: false }).limit(40);
   const received = (recent ?? []).filter((r) => r.kind !== "other" || /\.(kicad_sym|kicad_mod)$/i.test(r.filename));
   const { data: rows } = await supabase.from("owner_file_tasks").select("id, kind, mpn, manufacturer, title, why, where_to_look, status, created_at, closed_at, closed_note, research, received_at, received_file, tasks(title)")
@@ -68,6 +68,15 @@ export default async function TodoPage({ params, searchParams }: {
   const open = (rows ?? []).filter((r) => r.status === "open");
   // The same part asked for by several steps (or under another spelling of its number) is one card.
   const groups = groupRequests(open);
+  // Files other projects put in the VX Design parts library, for the parts on this list.
+  const { data: lib } = await supabase.rpc("parts_library", { p_query: null, p_exclude: projectId, p_limit: 2000 });
+  const library = ((lib ?? []) as { id: string; mpn: string; manufacturer: string | null; kind: string; filename: string; added_at: string }[])
+    .map((x) => ({ ...x, key: partKey(x.mpn) }));
+  const libraryFor = (mpn: string | null, kinds: string[]) => {
+    if (!mpn) return [];
+    const k = partKey(mpn);
+    return library.filter((x) => samePart(x.key, k) && kinds.some((kind) => answers(kind, x.kind))).slice(0, 6);
+  };
   // A file counts as received for a request when it is attached to that part (any spelling of its number) and is the right kind.
   const { data: refs } = await supabase.from("project_references").select("filename, kind, created_at, project_parts(mpn)")
     .eq("project_id", projectId).not("part_id", "is", null).order("created_at", { ascending: false }).limit(1000);
@@ -113,7 +122,10 @@ export default async function TodoPage({ params, searchParams }: {
             return (
               <li key={r.id}><span className="mono">{r.filename}</span> <span className="pill small">{role.type}</span>{" "}
                 <span className={mpn ? "small" : r.identified_at ? "small warn-text" : "small muted"}>
-                  {mpn ? T.usedFor(mpn, role.how) : r.identified_at ? T.noMatch(r.identify_note ?? "") : T.waitingRead}</span></li>
+                  {mpn ? T.usedFor(mpn, role.how) : r.identified_at ? T.noMatch(r.identify_note ?? "") : T.waitingRead}</span>
+                {" "}<span className={r.nda ? "pill small nda-pill" : "pill small lib-pill"}>{r.nda ? T.ndaKept : T.inLibrary}</span>
+                {canEdit && <form action={setReferenceNda.bind(null, projectId, r.id, !r.nda)} style={{ display: "inline", marginLeft: 6 }}>
+                  <SubmitButton variant="secondary">{r.nda ? T.shareIt : T.markNda}</SubmitButton></form>}</li>
             );
           })}</ul>
         </section>
@@ -164,6 +176,18 @@ export default async function TodoPage({ params, searchParams }: {
                     </dd></>}
                   <dt>{T.added}</dt><dd>{new Date(r.created_at).toLocaleDateString(tag)}</dd>
                 </dl>
+                {!all && (() => {
+                  const offers = libraryFor(mpn, kinds);
+                  if (!offers.length) return null;
+                  return (
+                    <div className="todo-lib no-print" data-testid="todo-library"><strong>{T.libraryHas}</strong>
+                      <ul className="plain small">{offers.map((o) => (
+                        <li key={o.id}><span className="mono">{o.filename}</span> <span className="pill small">{T.kind[o.kind === "model_3d" ? "3d_model" : o.kind] ?? o.kind}</span>
+                          {" "}<a href={`/library/file/${o.id}`}>{T.download}</a>
+                          {canEdit && <form action={useLibraryFile.bind(null, projectId, o.id, o.mpn)} style={{ display: "inline", marginLeft: 6 }}>
+                            <SubmitButton variant="go">{T.useIt}</SubmitButton></form>}</li>))}</ul></div>
+                  );
+                })()}
                 {got.some(Boolean) && <p className="todo-got" data-testid="todo-got">✓ {T.gotIt([...new Set(got.filter(Boolean).map((x) => x!.file))].join(", "),
                   new Date(got.filter(Boolean).map((x) => x!.at).sort().pop()!).toLocaleDateString(tag))}</p>}
                 <div className="todo-assign">{T.assignedTo}<span className="todo-line" />{T.doneOn}<span className="todo-line short" /></div>

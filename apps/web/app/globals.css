@@ -969,3 +969,7 @@ main.plan-overview { max-width: 1400px; display: grid; grid-template-columns: mi
 @media print { .todo-ask { display: none; } }
 .todo-same { margin: 4px 0 8px; }
 .todo-same ul { margin: 2px 0 0 4px; }
+.nda-check { display: block; padding: 8px 10px; border: 1px dashed var(--line); border-radius: 8px; }
+.nda-pill { background: #fef3c7; color: #92400e; }
+.lib-pill { background: #e0f2fe; color: #075985; }
+.todo-lib { margin: 6px 0; padding: 6px 10px; border-radius: 6px; background: #f0f9ff; border: 1px solid #bae6fd; }
