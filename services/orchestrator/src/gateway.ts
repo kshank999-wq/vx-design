@@ -18,13 +18,16 @@
  *   POST /v1/connect/poll    {device_code}                                  -> {status, device_token?}
  *   GET  /v1/me              (token)                                        -> {device_id, name, owner}
  *   POST /v1/call            (token) {method, args}                         -> {result} | {error}
- *   POST /v1/ai              (token) {execution_id, model?, effort?, max_tokens?, request}  -> NDJSON: {text}* then {result} | {error}
+ *   POST /v1/ai              (token) {execution_id, model?, effort?, max_tokens?, request, batch?}
+ *                            -> NDJSON: {text}* then {result} | {error} | {pending}: a call still going near the host's time
+ *                               limit (or asked with batch: true) is sent on as a batch, and {pending} says which
+ *   POST /v1/ai/poll         (token) {execution_id, model?, request, pending}  -> {result} | {pending} | {error}
  *   POST /v1/files/link      (token) {path, mode: "upload"|"download"}    -> {url} (PUT the bytes to it, or GET them)
  *   GET  /v1/releases/latest; POST /v1/releases, /v1/releases/publish (the signed build's GitHub identity)
  */
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
-import { ClaudeModel, DIGEST_MODEL, usageCost, type LanguageModel } from "@vx/planning";
+import { ClaudeModel, DeadlineError, DIGEST_MODEL, usageCost, type BatchAttempt, type LanguageModel } from "@vx/planning";
 import { BUCKET, WorkerDb } from "./db.ts";
 import { OidcError, verifyGithubOidc } from "./github-oidc.ts";
 import { createHash } from "node:crypto";
@@ -81,6 +84,9 @@ export class Gateway {
   private readonly model: (name?: string, effort?: string, maxTokens?: number) => LanguageModel;
   /** The result of the last AI cost record per execution ("over_budget" makes the worker stop at its next step). */
   private readonly spend = new Map<string, "ok" | "over_budget">();
+
+  /** How long a streamed AI call may run here before it is sent on as a batch (the host stops requests after 800 s). */
+  private readonly aiDeadlineMs = Number(process.env.VX_GATEWAY_AI_DEADLINE_MS ?? 700_000);
 
   constructor(url: string, key: string, model?: Gateway["model"]) {
     this.sb = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
@@ -198,13 +204,23 @@ export class Gateway {
   }
 
   async ai(dev: Device, body: { execution_id: string; model?: string; effort?: string; max_tokens?: number;
-    request: { purpose: string; system: string; messages: unknown[]; schema: unknown; maxTokens?: number; effort?: string; cache?: "follow-up" } },
+    request: { purpose: string; system: string; messages: unknown[]; schema: unknown; maxTokens?: number; effort?: string; cache?: "follow-up" };
+    batch?: boolean },
     onText: (t: string) => void, checked?: { id: string; project_id: string }): Promise<unknown> {
     const exec = checked ?? await this.aiAllowed(dev, body);
     const schema = z.fromJSONSchema(body.request.schema as never) as z.ZodType<unknown>;
-    const req = { ...body.request, schema, messages: body.request.messages as never, effort: body.request.effort as never, onText };
+    const stop = new AbortController();
+    const req = { ...body.request, schema, messages: body.request.messages as never, effort: body.request.effort as never, onText, signal: stop.signal };
     const t0 = Date.now();
     const model = this.model(body.model, body.effort, body.max_tokens);
+    // A batch has no time limit: used when a call would outlast this host (asked so by the computer, or on the deadline).
+    const toBatch = async (attempt?: BatchAttempt) => {
+      if (!(model instanceof ClaudeModel)) throw new Error("this call is too long for the website's gateway");
+      const id = await model.submitBatch(req, exec.id, attempt);
+      return { pending: { batch: id, constrained: attempt?.constrained ?? true, since: new Date().toISOString() } };
+    };
+    if (body.batch) return toBatch();
+    const timer = setTimeout(() => stop.abort(), this.aiDeadlineMs);
     const record = async (usage: Parameters<typeof usageCost>[0], failed: boolean) => {
       try {
         const s = await this.db.recordAiCall(null, exec.id, { purpose: req.purpose, usage, costUsd: usageCost(usage), durationMs: Date.now() - t0, failed });
@@ -219,8 +235,30 @@ export class Gateway {
     } catch (e) {
       const u = (e as { usage?: Parameters<typeof usageCost>[0] }).usage;
       if (u) await record(u, true);
+      if (e instanceof DeadlineError) return toBatch(e.attempt);
       throw e;
-    }
+    } finally { clearTimeout(timer); }
+  }
+
+  /** A batch sent on by ai(): its reply once done (recorded like any call), or {pending} while it is still worked on. */
+  async aiPoll(dev: Device, body: { execution_id: string; model?: string; request: { purpose: string; schema: unknown };
+    pending: { batch?: unknown; constrained?: unknown; since?: unknown } }): Promise<unknown> {
+    const exec = await this.aiAllowed(dev, body);
+    const id = String(body.pending?.batch ?? "");
+    if (!/^msgbatch_[A-Za-z0-9]+$/.test(id)) throw new Forbidden("not a batch");
+    const model = this.model(body.model);
+    if (!(model instanceof ClaudeModel)) throw new Error("batches need Claude");
+    const schema = z.fromJSONSchema(body.request.schema as never) as z.ZodType<unknown>;
+    const req = { purpose: String(body.request?.purpose ?? "ai"), system: "", messages: [], schema };
+    // The batch's only request is named after the task, so another computer's batch gives nothing here.
+    const r = await model.batchResult(req, id, exec.id, body.pending.constrained !== false);
+    if (!r) return { pending: body.pending };
+    const since = Date.parse(String(body.pending.since ?? "")) || Date.now();
+    try {
+      const s = await this.db.recordAiCall(null, exec.id, { purpose: req.purpose, usage: r.usage, costUsd: usageCost(r.usage), durationMs: Date.now() - since, failed: false });
+      this.spend.set(exec.id, s);
+    } catch (e) { console.error(`AI cost record failed (${exec.id}): ${(e as Error).message}`); }
+    return { ...r, recorded: true, spend: this.spendStatus(exec.id) };
   }
 
   spendStatus(executionId: string): "ok" | "over_budget" { return this.spend.get(executionId) ?? "ok"; }
@@ -341,6 +379,13 @@ export function gatewayHandler(g: Gateway, prefix = "") {
         const { data, error } = await store.createSignedUrl(p, 600);
         if (error) return send(404, { error: `download ${p}: ${error.message}` });
         return send(200, { url: data.signedUrl });
+      }
+      if (req.method === "POST" && path === "/v1/ai/poll") {
+        const b = await json(req, 4 * 1024 * 1024);
+        try { return send(200, { result: await g.aiPoll(dev, b) }); } catch (e) {
+          if (e instanceof Forbidden) throw e;
+          return send(200, { error: (e as Error).message, usage: (e as { usage?: unknown }).usage ?? null });
+        }
       }
       if (req.method === "POST" && path === "/v1/ai") {
         const b = await json(req, 4 * 1024 * 1024);

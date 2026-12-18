@@ -12,6 +12,10 @@ export interface Usage {
   outputTokens: number;
   cacheReadTokens: number;
   cacheWriteTokens: number;
+  /** Made through the Message Batches API (billed at half price). */
+  batch?: boolean;
+  /** Tokens counted from what streamed before the call was stopped, not reported by the API. */
+  estimated?: boolean;
 }
 
 export interface GenerateRequest<T> {
@@ -33,6 +37,8 @@ export interface GenerateRequest<T> {
    * reading, whose mistakes are now mostly fixed in code): the cache write would rarely be read back.
    */
   cache?: "follow-up";
+  /** Stops the call (a host's time limit is near): generate() then throws a DeadlineError. */
+  signal?: AbortSignal;
 }
 
 export interface GenerateResult<T> {
@@ -91,6 +97,14 @@ export interface ClaudeOptions {
  * Claude via the Messages API with structured outputs. Uses streaming (long documents
  * and plans can take minutes), adaptive thinking, and the server-side refusal fallback.
  */
+/** The call was stopped by its signal; `attempt` is what it was asking with, so it can be sent again as a batch. */
+export class DeadlineError extends ModelOutputError {
+  attempt: BatchAttempt = { maxTokens: 0, effort: "high", constrained: true };
+}
+
+/** How one call is asked: output limit, reasoning effort, and whether the reply is constrained to the schema. */
+export interface BatchAttempt { maxTokens: number; effort: NonNullable<ClaudeOptions["effort"]>; constrained: boolean }
+
 export class ClaudeModel implements LanguageModel {
   private readonly client: Anthropic;
   private readonly model: string;
@@ -124,6 +138,7 @@ export class ClaudeModel implements LanguageModel {
       } catch (e) {
         const u = (e as ModelOutputError).usage;
         if (u) spent = spent ? addUsage(spent, u) : u;
+        if (e instanceof DeadlineError) { e.attempt = { maxTokens, effort, constrained }; throw withUsage(e, spent); }
         if (attempt >= 2) throw withUsage(e, spent);
         if (e instanceof CutOffError && maxTokens < MAX_OUTPUT) {
           maxTokens = MAX_OUTPUT;
@@ -140,23 +155,28 @@ export class ClaudeModel implements LanguageModel {
   }
 
   private async once<T>(req: GenerateRequest<T>, maxTokens: number, effort: NonNullable<ClaudeOptions["effort"]>, constrained: boolean): Promise<GenerateResult<T>> {
-    const system = constrained ? req.system : `${req.system}\n\n${schemaInstructions(req.schema)}`;
     const stream = this.client.beta.messages.stream({
-      model: this.model,
-      max_tokens: maxTokens,
+      ...this.params(req, { maxTokens, effort, constrained }),
       // Server-side refusal fallback where the model offers it (Haiku 5.5 does not).
       ...(/haiku/.test(this.model) ? {} : { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const }),
-      thinking: { type: "adaptive" },
-      output_config: constrained ? { effort, format: betaZodOutputFormat(req.schema) } : { effort },
-      // The system prompt is identical across calls of the same purpose: cache it.
-      system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
-      messages: cacheBreakpoints(req.messages, req.cache),
-    });
-    if (req.onText) stream.on("text", (delta) => req.onText!(delta));
+    }, req.signal ? { signal: req.signal } : undefined);
+    let streamed = 0;
+    const t0 = Date.now();
+    stream.on("text", (delta) => { streamed += delta.length; req.onText?.(delta); });
+    stream.on("thinking", (delta) => { streamed += delta.length; });
     let message;
     try {
       message = await stream.finalMessage();
     } catch (e) {
+      if (req.signal?.aborted) {
+        // Stopped before the end: the API reports no usage, so it is estimated (input as sent, output from what
+        // streamed or, with hidden reasoning, about 90 tokens a second), so the cost shown stays near what is billed.
+        const start = (stream as unknown as { currentMessage?: { usage?: Anthropic.Beta.BetaUsage } }).currentMessage?.usage;
+        const usage: Usage = { model: this.model, inputTokens: start?.input_tokens ?? 0,
+          outputTokens: Math.max(Math.round(streamed / 4), Math.round((Date.now() - t0) / 1000 * 90)),
+          cacheReadTokens: start?.cache_read_input_tokens ?? 0, cacheWriteTokens: start?.cache_creation_input_tokens ?? 0, estimated: true };
+        throw new DeadlineError(`${req.purpose}: stopped before the host's time limit`, usage);
+      }
       // A reply cut off at the token limit arrives as JSON that will not parse: say what happened.
       if (/parse structured output|Unterminated|Unexpected end of JSON/i.test((e as Error).message)) {
         throw new CutOffError(`${req.purpose}: the reply was cut off at the ${maxTokens}-token limit (the model's reasoning and its answer share it), so it could not be read.`);
@@ -164,22 +184,71 @@ export class ClaudeModel implements LanguageModel {
       throw e;
     }
 
+    return this.read(req, message as Anthropic.Beta.BetaMessage & { parsed_output?: unknown }, maxTokens, constrained, false);
+  }
+
+  /** The request for one call, the same for a streamed call and a batch. */
+  private params<T>(req: GenerateRequest<T>, a: BatchAttempt) {
+    const system = a.constrained ? req.system : `${req.system}\n\n${schemaInstructions(req.schema)}`;
+    return {
+      model: this.model,
+      max_tokens: a.maxTokens,
+      thinking: { type: "adaptive" as const },
+      output_config: a.constrained ? { effort: a.effort, format: betaZodOutputFormat(req.schema) } : { effort: a.effort },
+      // The system prompt is identical across calls of the same purpose: cache it.
+      system: [{ type: "text" as const, text: system, cache_control: { type: "ephemeral" as const } }],
+      messages: cacheBreakpoints(req.messages, req.cache),
+    };
+  }
+
+  /**
+   * The same call through the Message Batches API, for a host that cannot hold a connection long enough (the
+   * website's gateway stops after about 13 minutes): no time limit, half the price, usually done in minutes.
+   */
+  async submitBatch<T>(req: GenerateRequest<T>, customId: string, a?: BatchAttempt): Promise<string> {
+    const attempt = a ?? { maxTokens: req.maxTokens ?? this.maxTokens, effort: req.effort ?? this.effort, constrained: true };
+    const { output_config, ...rest } = this.params(req, attempt);
+    // The batch takes the schema as plain JSON Schema (the zod helper only adds parsing for streamed calls).
+    const format = attempt.constrained ? (({ type, schema }) => ({ type, schema }))(betaZodOutputFormat(req.schema)) : undefined;
+    const b = await this.client.beta.messages.batches.create({
+      requests: [{ custom_id: customId, params: { ...rest, output_config: format ? { effort: attempt.effort, format } : { effort: attempt.effort } } as never }],
+    });
+    return b.id;
+  }
+
+  /** A batch's reply once it is done (null while it is still being worked on). */
+  async batchResult<T>(req: GenerateRequest<T>, id: string, customId: string, constrained: boolean): Promise<GenerateResult<T> | null> {
+    const b = await this.client.beta.messages.batches.retrieve(id);
+    if (b.processing_status !== "ended") return null;
+    for await (const r of await this.client.beta.messages.batches.results(id)) {
+      if (r.custom_id !== customId) continue;
+      if (r.result.type !== "succeeded") {
+        const why = r.result.type === "errored" ? (r.result.error as { error?: { message?: string } }).error?.message ?? "error" : r.result.type;
+        throw new ModelOutputError(`${req.purpose}: the batch call did not finish (${why}).`);
+      }
+      return this.read(req, r.result.message as Anthropic.Beta.BetaMessage & { parsed_output?: unknown }, 0, constrained, true);
+    }
+    throw new ModelOutputError(`${req.purpose}: the batch has no reply for this call.`);
+  }
+
+  private read<T>(req: GenerateRequest<T>, message: Anthropic.Beta.BetaMessage & { parsed_output?: unknown }, maxTokens: number, constrained: boolean, batch: boolean): GenerateResult<T> {
     const usage: Usage = {
       model: message.model,
       inputTokens: message.usage.input_tokens,
       outputTokens: message.usage.output_tokens,
       cacheReadTokens: message.usage.cache_read_input_tokens ?? 0,
       cacheWriteTokens: message.usage.cache_creation_input_tokens ?? 0,
+      ...(batch ? { batch: true } : {}),
     };
     if (message.stop_reason === "refusal") {
       const details = message.stop_details;
       throw new ModelOutputError(`${req.purpose}: the model declined (${details?.category ?? "no category"}).`, usage);
     }
     if (message.stop_reason === "max_tokens") {
-      throw new CutOffError(`${req.purpose}: the reply was cut off at the ${maxTokens}-token limit (the model's reasoning and its answer share it).`, usage);
+      throw new CutOffError(`${req.purpose}: the reply was cut off at the ${maxTokens ? `${maxTokens}-token` : "output"} limit (the model's reasoning and its answer share it).`, usage);
     }
-    let output: unknown = message.parsed_output;
-    if (!constrained) {
+    let output: unknown = batch ? undefined : message.parsed_output;
+    if (!constrained || batch) {
       const text = message.content.filter((b) => b.type === "text").map((b) => (b as { text: string }).text).join("");
       const parsed = req.schema.safeParse(parseJsonReply(text));
       if (!parsed.success) throw new ModelOutputError(`${req.purpose}: the reply did not match the expected format (${parsed.error.issues.slice(0, 3).map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}).`, usage);

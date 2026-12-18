@@ -66,6 +66,9 @@ export class GatewayClient {
 
   /** The AI budget state the gateway returned with the last reply for each task ("over_budget" stops the task). */
   readonly spend = new Map<string, "ok" | "over_budget">();
+  /** Purposes whose calls outlasted the website's time limit: sent straight to a batch. */
+  readonly longPurposes = new Set<string>();
+  pollMs = 30_000;
 
   /** One AI call, streamed: text arrives as it is written; the last line carries the result or the error. */
   async ai(body: Record<string, unknown>, onText?: (t: string) => void): Promise<{ output: unknown; assistantMessage: unknown; usage: Usage }> {
@@ -87,8 +90,30 @@ export class GatewayClient {
         if ("result" in m || "error" in m) got.last = m as Last;
       }
     }
-    const last = got.last;
+    let last = got.last;
     if (!last) throw new GatewayError("AI call: the connection ended before the reply", 502);
+    // Too long for the website's time limit: sent on as a batch. Asked again every 30 s until it is done; calls
+    // for the same purpose go straight to a batch from now on.
+    const purpose = String((body.request as { purpose?: string } | undefined)?.purpose ?? "");
+    let pending = (last.result as { pending?: unknown } | undefined)?.pending;
+    if (pending) {
+      this.longPurposes.add(purpose);
+      onText?.("\n[this answer is long: it is being finished as a batch, which can take several minutes]\n");
+    }
+    while (pending) {
+      await new Promise((r) => setTimeout(r, this.pollMs));
+      const p = await fetch(`${this.base}/v1/ai/poll`, { method: "POST", headers: this.headers({ "content-type": "application/json" }),
+        body: JSON.stringify({ execution_id: body.execution_id, model: body.model, pending,
+          // Reading the reply needs only what it is for and its shape, not the prompt again.
+          request: { purpose, schema: (body.request as { schema?: unknown } | undefined)?.schema } }) }).catch(() => null);
+      if (!p) continue; // no connection right now: ask again
+      if (p.status === 401) this.onRevoked?.();
+      if (p.status >= 500 || p.status === 429) continue; // the website is busy: ask again
+      const j = decode<Last>(await p.text());
+      if (!p.ok) throw new GatewayError(`AI call: ${(j as { error?: string }).error ?? p.status}`, p.status);
+      last = j;
+      pending = j.error ? undefined : (j.result as { pending?: unknown } | undefined)?.pending;
+    }
     if (last.error) throw new ModelOutputError(last.error, last.usage ?? undefined);
     const spend = (last.result as { spend?: string } | undefined)?.spend;
     if ((spend === "ok" || spend === "over_budget") && typeof body.execution_id === "string") this.spend.set(body.execution_id, spend);
@@ -128,6 +153,7 @@ export class RemoteModel implements LanguageModel {
   async generate<T>(req: GenerateRequest<T>): Promise<GenerateResult<T>> {
     const r = await this.g.ai({
       execution_id: this.executionId, model: this.opts.model, effort: this.opts.effort, max_tokens: this.opts.maxTokens,
+      ...(this.g.longPurposes.has(req.purpose) ? { batch: true } : {}),
       request: { purpose: req.purpose, system: req.system, messages: req.messages, schema: toJSONSchema(req.schema),
                  maxTokens: req.maxTokens, effort: req.effort, cache: req.cache },
     }, req.onText);
