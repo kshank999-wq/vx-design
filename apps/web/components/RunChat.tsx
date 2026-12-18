@@ -46,7 +46,6 @@ export function RunChat({ projectId, steps, messages, selected, action, canWrite
           </div>
         </form>
       ) : <p className="small muted">{R.membersOnly}</p>}
-      <p className="small"><Link href={`/projects/${projectId}/workspace`}>{R.fullChat}</Link></p>
     </aside>
   );
 }

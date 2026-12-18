@@ -1,4 +1,3 @@
-import { awaitingReply } from "@/lib/chat-awaiting";
 import Link from "next/link";
 import { StageBar } from "@/components/StageBar";
 import { STAGES, STAGE_NAME, type StageRow } from "@/lib/stages";
@@ -9,17 +8,11 @@ import { Banner } from "@/components/Banner";
 import { SubmitButton } from "@/components/SubmitButton";
 import { loadContext, type Citation } from "@/lib/assistant";
 import { requireUser } from "@/lib/auth";
-import { PlanChangeCard, type ChangeData } from "@/components/PlanChangeCard";
 import { PlanProposals } from "@/components/PlanProposals";
 import { DesignViewer } from "@/components/DesignViewer";
 import { ScrollToBottom } from "@/components/ScrollToBottom";
-import { proposalStates } from "@/lib/plan-proposals";
-import { approvePassed, decideFromWorkspace, sendMessage } from "./actions";
+import { approvePassed, decideFromWorkspace } from "./actions";
 import { PlainSummary } from "@/components/PlainSummary";
-import { ReadAloud } from "@/components/VoiceTools";
-import { ChatForm } from "@/components/ChatForm";
-import { CostHint } from "@/components/CostHint";
-import { costHistory, estimate } from "@/lib/cost-estimate";
 import { type PlanChange } from "@vx/planning";
 import { plainLog, TRY_NUMBER } from "@/lib/activity";
 import { words } from "@/lib/words";
@@ -52,9 +45,8 @@ export default async function WorkspacePage({ params, searchParams }: {
   const { supabase, userId } = await requireUser();
   const ctx = await loadContext(supabase, projectId);
   if (!ctx) notFound();
-  const [{ data: me }, { data: messages }, { data: verification }, { data: openFaults }, { data: stageBoard }] = await Promise.all([
+  const [{ data: me }, { data: verification }, { data: openFaults }, { data: stageBoard }] = await Promise.all([
     supabase.from("project_members").select("role").eq("project_id", projectId).eq("user_id", userId).maybeSingle(),
-    supabase.from("project_messages").select("id, author_kind, body, data, created_at").eq("project_id", projectId).order("id").limit(200),
     supabase.rpc("requirement_verification", { p_project_id: projectId }),
     supabase.from("faults").select("id").eq("project_id", projectId).in("status", ["open", "corrected"]),
     supabase.rpc("stage_status", { p_project: projectId }),
@@ -111,11 +103,8 @@ export default async function WorkspacePage({ params, searchParams }: {
   const answeredQs = (questions ?? []).filter((q) => q.status === "answered").slice(0, 8);
   const role = me?.role ?? "viewer";
   const canDraft = role === "owner" || role === "engineer";
-  const chatCost = role !== "client" ? estimate(await costHistory(supabase, projectId), "chat") : null;
   // Plans already drafted from a chat message, so the button turns into a link.
-  const proposals = await proposalStates(supabase, projectId, (messages ?? []) as { id: number; author_kind: string; created_at: string; data: unknown }[]);
   // The agent's newest message asks something the person has not answered yet: highlighted in the chat.
-  const waiting = awaitingReply(messages ?? []);
   // The mock-ups and sketches given as inputs: they are the concept until concept rounds are made.
   const { data: mockups } = await supabase.from("project_references").select("ref_no, kind, title").eq("project_id", projectId)
     .in("kind", ["mockup", "sketch", "render", "photo", "drawing"]).order("ref_no");
@@ -178,41 +167,6 @@ export default async function WorkspacePage({ params, searchParams }: {
         <Banner error={error} notice={notice} />
       </div>
 
-      <section className="ws-chat card panel" aria-label={W.chat}>
-        <h2 className="panel-head">{W.agent}</h2>
-        <ol className="chat" data-testid="chat">
-          {(messages ?? []).map((m) => {
-            const d = (m.data ?? {}) as MessageData;
-            return (
-              <li key={m.id} className={`msg msg-${m.author_kind}${waiting?.id === m.id ? " msg-awaiting" : ""}`} title={m.author_kind === "assistant" && d.model ? W.answeredBy(d.model) : undefined}>
-                {waiting?.id === m.id && <div className="msg-awaiting-label" data-testid="chat-awaiting" title={W.awaitingTitle}>❓ {W.awaiting}</div>}
-                <div className="msg-body">{m.body}</div>
-                {d.suggested_requirement_change && (
-                  <div className="small warn-text">{W.suggestedReq}{d.suggested_requirement_change}</div>
-                )}
-                {m.author_kind === "assistant" && <PlanChangeCard projectId={projectId} messageId={m.id} data={d as ChangeData} state={proposals[String(m.id)] ?? null} canDraft={!!canDraft} locale={locale} />}
-                {!!d.references?.length && (
-                  <div className="small">{d.references.filter((r) => outputName.has(r)).map((r) => (
-                    <Link key={r} href={href(r)} className="ref">{fileName(outputName.get(r)!)}</Link>
-                  ))}</div>
-                )}
-                {!!d.citations?.length && (
-                  <ul className="small cites" data-testid="citations">{d.citations.map((c) => (
-                    <li key={c.ref}>[{c.ref}] {c.source_id ? <Link href={`/knowledge/sources/${c.source_id}`}>{c.text}</Link> : c.text}
-                      {c.url && <> · <a href={c.url} target="_blank" rel="noreferrer">{W.official}</a></>}</li>
-                  ))}</ul>
-                )}
-                {m.author_kind === "assistant" && <div className="msg-tools"><ReadAloud text={m.body} /></div>}
-                
-              </li>
-            );
-          })}
-          {!messages?.length && <li className="muted small">{W.askAbout}</li>}
-          <ScrollToBottom count={(messages ?? []).length} />
-        </ol>
-        <ChatForm projectId={projectId} locale={locale} action={sendMessage.bind(null, projectId, selected ? selected.id : null)} />
-        <CostHint e={chatCost} what={W.eachQuestion} />
-      </section>
 
       <section className="ws-view card panel" aria-label={W.viewer}>
         <h2 className="panel-head panel-head-blue">{W.seeDesign}</h2>
