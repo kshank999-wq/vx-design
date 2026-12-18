@@ -26,6 +26,15 @@ const SEARCH: Record<string, string> = { datasheet: "datasheet pdf", "3d_model":
  * own card with what to get, why, where, and who it is assigned to; the page prints as a dated checklist headed with the
  * project and the plan in use, to hand out to people.
  */
+/** Web addresses in a piece of text made into links that open in a new tab (a trailing full stop or bracket stays text). */
+function linkify(text: string): React.ReactNode[] {
+  return text.split(/(https?:\/\/[^\s<>"']+)/g).map((part, i) => {
+    if (i % 2 === 0) return part;
+    const url = part.replace(/[.,;:)\]]+$/, "");
+    return <span key={i}><a href={url} target="_blank" rel="noreferrer">{url}</a>{part.slice(url.length)}</span>;
+  });
+}
+
 function money(v: number, currency: string): string {
   try { return new Intl.NumberFormat("en-US", { style: "currency", currency, maximumFractionDigits: v < 1 ? 4 : 2 }).format(v); } catch { return `${v} ${currency}`; }
 }
@@ -107,7 +116,7 @@ export default async function TodoPage({ params, searchParams }: {
                 <dl className="todo-facts">
                   {r.mpn && <><dt>{T.part}</dt><dd><span className="mono">{r.mpn}</span>{r.manufacturer ? ` · ${r.manufacturer}` : ""}</dd></>}
                   {r.why && <><dt>{T.why}</dt><dd>{r.why}</dd></>}
-                  {r.where_to_look && <><dt>{T.where}</dt><dd>{r.where_to_look}</dd></>}
+                  {r.where_to_look && <><dt>{T.where}</dt><dd>{linkify(r.where_to_look)}</dd></>}
                   {step && <><dt>{T.askedBy}</dt><dd>{T.theStep(step)}</dd></>}
                   {(() => {
                     const rs = r.research as Research | null;
