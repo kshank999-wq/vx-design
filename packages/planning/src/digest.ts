@@ -7,7 +7,7 @@
 import { z } from "zod";
 import type { LanguageModel, Usage } from "./llm/model.ts";
 
-export const DIGEST_PROMPT_VERSION = "digest-v3";
+export const DIGEST_PROMPT_VERSION = "digest-v4";
 export const DIGEST_MODEL = "claude-haiku-5-5";
 
 export const TaskDigest = z.object({
@@ -23,7 +23,7 @@ export const TaskDigest = z.object({
     kind: z.enum(["datasheet", "3d_model", "drawing", "other"]),
     mpn: z.string().nullable().describe("The part number, exactly as in the parts list, or null for a non-part document"),
     manufacturer: z.string().nullable(),
-    title: z.string().describe("The to-do in plain words, e.g. 'Get the electrical datasheet for the ELI101-IPHW display from Future Designs'"),
+    title: z.string().describe("The to-do in plain words with the exact variant, e.g. 'Get the 3D models for the 20-position GS-12-1404 receptacle (main board) and its mating plug (timecode board) from Amphenol'"),
     why: z.string().describe("One plain sentence: what it lets the team do or check"),
     where_to_look: z.string().describe("Where the owner will find it: the manufacturer's product page and which section (Downloads, CAD models, Documents)"),
   })).max(6).default([]).describe("Files this work needed but did not have and the owner can download from a manufacturer's website (datasheets, STEP 3D models, drawings). Not files already listed among the owner's inputs. Usually none."),
@@ -42,6 +42,7 @@ export interface DigestInput {
 const SYSTEM = `You explain an engineering team's finished work to the product's owner, who is not an engineer. Write as a clear, friendly project lead: plain words, short sentences, no jargon (if a technical term is unavoidable, say what it means in a few words). Say what was done, what it means for the product (what it will do, cost, size, battery, look), and whether the automatic checks passed. Do not list files or check names.
 
 If this work lacked a document or file that a manufacturer publishes (a part's datasheet, a mechanical drawing, or a 3D STEP model; ask for 3D models only for parts whose shape decides how the casing fits: connectors, switches and buttons, the battery, the display, modules, card slots, never for resistors, capacitors or chips in standard packages, which already have accurate models), and it is not among the owner's inputs listed in the product description, add it to file_requests so the owner can download it: say exactly which part and file, why it helps, and where on the manufacturer's site to find it. Never ask for a file the inputs already list.
+Name the exact part the design uses, as the owner would order it. When the part number is a series or a configurable family code (an ordering structure such as "10164227 - AAABCDELF", or a series name such as "FH12"), give the full variant this design needs, taken from the work above: number of positions (pins), plug or receptacle, stacking or mated height, pitch, and any plating or packaging code; say which board it sits on. For a connector that mates with another part (board-to-board, wire-to-board, card and socket), name both halves, which board each goes on, and ask for both files in one request. If the work does not settle a variant detail, say which one is still open and what the design assumes, instead of leaving the owner to guess.
 
 Then raise only the questions that are genuinely the owner's to decide (preferences, priorities, budget, markets, features) and that this work brought up; engineering choices are the team's and are never questions. Each needs a recommendation the team will follow until the owner answers, and for every choice one plain sentence on what happens if it is picked (what changes, and roughly the effect on cost or time). Do not repeat questions already answered. Most tasks raise none.`;
 
