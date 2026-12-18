@@ -44,7 +44,9 @@ export async function askAndPost(supabase: Supabase, userId: string, projectId: 
   // What the member asked the chat to do (pause, stop, start again, revise and update the plan...), with their own permissions.
   const done: ActionResult[] = reply?.actions?.length ? await runChatActions(supabase, projectId, reply.actions) : [];
   const doneText = done.length ? `\n\n${done.map((d) => `${d.ok ? "✓" : "✗"} ${d.text}`).join("\n")}` : "";
-  const body = reply ? reply.answer + doneText + (paused.length ? "\n\n(I have paused the work so nothing more is built on the old plan. Press \"Yes, update the plan\" to draft it, or \"No, carry on\" to resume.)" : "") : failed!;
+  const body = reply ? reply.answer + doneText + (paused.length ? (done.some((d) => d.ok && (d.kind === "update_plan" || d.kind === "plan_way_forward"))
+      ? "\n\n(I have paused the work so nothing more is built on the old plan; it carries on once the updated plan is approved.)"
+      : "\n\n(I have paused the work so nothing more is built on the old plan. Press \"Yes, update the plan\" to draft it, or \"No, carry on\" to resume.)") : "") : failed!;
   const data = JSON.stringify(reply
     ? { model: reply.label, offline: reply.offline, references: reply.references, suggested_requirement_change: reply.suggested_requirement_change,
         suggested_plan_change: reply.suggested_plan_change, more_plan_changes: reply.more_plan_changes ?? [], new_information: !!reply.new_information,

@@ -130,7 +130,7 @@ export default async function PlanPage({ params, searchParams }: {
       <p className="crumbs"><Link href="/projects">{P.projects}</Link> / <Link href={`/projects/${projectId}`}>{(plan.projects as { name: string }).name}</Link> /</p>
       <div className="row spread">
         <h1>{P.planV(planName(plan).slice(1))}</h1>
-        {canApproveNow && <a className="btn btn-go" href="#approve-now" data-testid="approve-jump">{P.approveThis}</a>}
+        {canApproveNow && <form action={approvePlanNow.bind(null, projectId, planId, true)} data-testid="approve-jump"><SubmitButton variant="go" pendingText={P.approvingStarting}>{P.approveThis}</SubmitButton></form>}
         <span className={`pill pill-${plan.status} big`}>{planState(plan.status)}</span>
       </div>
       <Banner error={error} notice={notice} />
@@ -225,7 +225,7 @@ export default async function PlanPage({ params, searchParams }: {
         </span>
         <div className="row">
           {canEdit && !outdated && !canApproveNow && <form action={submitPlan.bind(null, projectId, planId)}><SubmitButton disabled={uncovered.length > 0}>{P.submit}</SubmitButton></form>}
-          {canApproveNow && <a className="btn" href="#approve-now">{P.approveUp}</a>}
+          {canApproveNow && <form action={approvePlanNow.bind(null, projectId, planId, true)}><SubmitButton variant="go" pendingText={P.approvingStarting}>{P.approveThis}</SubmitButton></form>}
           {canRevise && <form action={revisePlan.bind(null, projectId, planId)}><SubmitButton variant="secondary">{P.newVersion}</SubmitButton></form>}
         </div>
       </div>

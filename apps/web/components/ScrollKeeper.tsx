@@ -32,11 +32,15 @@ export function ScrollKeeper() {
     if (!saved || saved.path !== pathname || Date.now() - saved.at > 60_000) return;
     try { sessionStorage.removeItem(KEY); } catch { /* ignore */ }
     const y = saved.y;
-    // After the navigation has rendered (and scrolled to the top), go back.
-    const t = setTimeout(() => requestAnimationFrame(() => window.scrollTo({ top: y, behavior: "instant" as ScrollBehavior })), 0);
+    // A reply that points at an item (#item-…, #q-…) would scroll the item to the top: stay where the person was instead.
+    if (location.hash) history.replaceState(history.state, "", location.pathname + location.search);
+    // After the navigation has rendered (and scrolled to the top or to a #link), go back; again a moment later, since the
+    // router's own scroll can land after the first frame.
+    const back = () => requestAnimationFrame(() => window.scrollTo({ top: y, behavior: "instant" as ScrollBehavior }));
+    const timers = [0, 120, 400].map((ms) => setTimeout(back, ms));
     const error = search.get("error"), notice = search.get("notice");
     if ((error || notice) && y > 200) setToast({ text: translateNotice((error ?? notice)!, locale), error: !!error });
-    return () => clearTimeout(t);
+    return () => timers.forEach(clearTimeout);
   }, [pathname, search, locale]);
 
   useEffect(() => {
