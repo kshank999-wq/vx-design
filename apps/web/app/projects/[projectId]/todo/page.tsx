@@ -6,7 +6,8 @@ import { PrintButton } from "@/components/PrintButton";
 import { SubmitButton } from "@/components/SubmitButton";
 import { refreshFileTasks } from "@/components/FileTasks";
 import { requireUser } from "@/lib/auth";
-import { askAboutItem, researchParts, setFileTask } from "./actions";
+import { askAboutItem, researchParts, setFileTask, setFileTasks } from "./actions";
+import { answers, groupRequests, partKey, samePart } from "@/lib/todo-groups";
 import type { Research } from "@/lib/file-research";
 
 /** Looking parts up at the distributors and fetching datasheets can take a minute. */
@@ -64,6 +65,19 @@ export default async function TodoPage({ params, searchParams }: {
   const { data: rows } = await supabase.from("owner_file_tasks").select("id, kind, mpn, manufacturer, title, why, where_to_look, status, created_at, closed_at, research, received_at, received_file, tasks(title)")
     .eq("project_id", projectId).order("created_at");
   const open = (rows ?? []).filter((r) => r.status === "open");
+  // The same part asked for by several steps (or under another spelling of its number) is one card.
+  const groups = groupRequests(open);
+  // A file counts as received for a request when it is attached to that part (any spelling of its number) and is the right kind.
+  const { data: refs } = await supabase.from("project_references").select("filename, kind, created_at, project_parts(mpn)")
+    .eq("project_id", projectId).not("part_id", "is", null).order("created_at", { ascending: false }).limit(1000);
+  const attached = (refs ?? []).map((x) => ({ key: partKey((x.project_parts as unknown as { mpn: string } | null)?.mpn ?? ""), kind: x.kind as string, file: x.filename as string, at: x.created_at as string }));
+  const receivedFor = (x: { kind: string; mpn: string | null; received_at: string | null; received_file: string | null }) => {
+    if (x.received_at) return { file: x.received_file ?? "", at: x.received_at };
+    if (!x.mpn) return null;
+    const k = partKey(x.mpn);
+    const hit = attached.find((a) => samePart(a.key, k) && answers(x.kind, a.kind));
+    return hit ? { file: hit.file, at: hit.at } : null;
+  };
   const closed = (rows ?? []).filter((r) => r.status !== "open");
   const today = new Date().toLocaleDateString(tag, { year: "numeric", month: "long", day: "numeric" });
 
@@ -73,7 +87,7 @@ export default async function TodoPage({ params, searchParams }: {
       <div className="todo-head">
         <div>
           <h1>{T.todoTitle} <HelpTip topic="to-do" /></h1>
-          <p className="todo-meta" data-testid="todo-meta"><strong>{project.name}</strong>{plan ? T.planV(plan.version) : null} · {today} · {T.openN(open.length)}{closed.length ? T.doneN(closed.length) : ""}</p>
+          <p className="todo-meta" data-testid="todo-meta"><strong>{project.name}</strong>{plan ? T.planV(plan.version) : null} · {today} · {T.openN(groups.length)}{closed.length ? T.doneN(closed.length) : ""}</p>
         </div>
         <PrintButton label={T.print} />
       </div>
@@ -105,23 +119,34 @@ export default async function TodoPage({ params, searchParams }: {
 
       {open.length === 0 && <p className="card">{T.nothing}</p>}
       <ol className="todo-list" data-testid="todo-list">
-        {open.map((r, i) => {
-          const q = encodeURIComponent([r.mpn, r.manufacturer, SEARCH[r.kind] ?? ""].filter(Boolean).join(" "));
-          const step = (r.tasks as unknown as { title: string } | null)?.title;
+        {groups.map((g, i) => {
+          const r = g[0]!;
+          const ids = g.map((x) => x.id).join(",");
+          const mpn = g.find((x) => x.mpn)?.mpn ?? null;
+          const maker = g.find((x) => x.manufacturer)?.manufacturer ?? null;
+          const q = encodeURIComponent([mpn, maker, SEARCH[r.kind] ?? ""].filter(Boolean).join(" "));
+          const steps = [...new Set(g.map((x) => (x.tasks as unknown as { title: string } | null)?.title).filter(Boolean))] as string[];
+          const whys = [...new Set(g.map((x) => x.why).filter(Boolean))] as string[];
+          const wheres = [...new Set(g.map((x) => x.where_to_look).filter(Boolean))] as string[];
+          const kinds = [...new Set(g.map((x) => x.kind))];
+          const got = g.map((x) => receivedFor(x));
+          const all = got.every(Boolean);
+          const rs = (g.find((x) => x.research)?.research ?? null) as Research | null;
           return (
-            <li key={r.id} id={`item-${r.id}`} className={r.received_at ? "todo-item todo-received-item" : "todo-item"}>
-              <div className={r.received_at ? "todo-check checked" : "todo-check"} aria-hidden="true">{r.received_at ? "✓" : null}</div>
+            <li key={r.id} id={`item-${r.id}`} className={all ? "todo-item todo-received-item" : "todo-item"}>
+              <div className={all ? "todo-check checked" : "todo-check"} aria-hidden="true">{all ? "✓" : null}</div>
               <div className="todo-body">
-                <div className="todo-title"><span className="todo-n">{i + 1}.</span> <strong>{r.title}</strong> <span className="pill">{T.kind[r.kind] ?? r.kind}</span></div>
+                <div className="todo-title"><span className="todo-n">{i + 1}.</span> <strong>{r.title}</strong> {kinds.map((k) => <span key={k} className="pill">{T.kind[k] ?? k}</span>)}</div>
+                {g.length > 1 && (
+                  <div className="todo-same" data-testid="todo-same"><span className="small muted">{T.sameAsk(g.length)}</span>
+                    <ul className="plain small">{g.map((x, k) => <li key={x.id}>{got[k] ? "✓" : "○"} {x.title}</li>)}</ul></div>
+                )}
                 <dl className="todo-facts">
-                  {r.mpn && <><dt>{T.part}</dt><dd><span className="mono">{r.mpn}</span>{r.manufacturer ? ` · ${r.manufacturer}` : ""}</dd></>}
-                  {r.why && <><dt>{T.why}</dt><dd>{r.why}</dd></>}
-                  {r.where_to_look && <><dt>{T.where}</dt><dd>{linkify(r.where_to_look)}</dd></>}
-                  {step && <><dt>{T.askedBy}</dt><dd>{T.theStep(step)}</dd></>}
-                  {(() => {
-                    const rs = r.research as Research | null;
-                    if (!rs) return null;
-                    return <><dt>{T.distributors}</dt><dd>
+                  {mpn && <><dt>{T.part}</dt><dd><span className="mono">{mpn}</span>{maker ? ` · ${maker}` : ""}</dd></>}
+                  {whys.length > 0 && <><dt>{T.why}</dt><dd>{whys.map((w, k) => <div key={k}>{w}</div>)}</dd></>}
+                  {wheres.length > 0 && <><dt>{T.where}</dt><dd>{wheres.map((w, k) => <div key={k}>{linkify(w)}</div>)}</dd></>}
+                  {steps.length > 0 && <><dt>{T.askedBy}</dt><dd>{steps.map((st) => <div key={st}>{T.theStep(st)}</div>)}</dd></>}
+                  {rs && <><dt>{T.distributors}</dt><dd>
                       {!rs.found.length ? <span className="warn-text">{T.notFoundAll}</span> : <ul className="plain">
                         {rs.found.map((f) => <li key={f.provider}><strong>{f.provider}</strong>: <span className="mono">{f.mpn}</span>{f.manufacturer ? ` · ${f.manufacturer}` : ""}{f.lifecycle !== "active" && f.lifecycle !== "unknown" ? ` · ${f.lifecycle}` : ""}
                           {f.productUrl && <> · <a href={f.productUrl} target="_blank" rel="noreferrer">{T.productPage} ↗</a></>}
@@ -134,27 +159,25 @@ export default async function TodoPage({ params, searchParams }: {
                       {rs.datasheet === "saved" && <div className="small">{T.sheetSaved(rs.savedFile ?? "")}</div>}
                       {rs.kicadModel && <div className="small" data-testid="todo-kicad-model">{T.kicadModel(rs.kicadModel.footprint)}</div>}
                       {r.kind === "3d_model" && !rs.kicadModel && rs.found.length > 0 && !rs.found.some((f) => f.cadUrl) && <div className="small muted">{T.cadHint}</div>}
-                    </dd></>;
-                  })()}
+                    </dd></>}
                   <dt>{T.added}</dt><dd>{new Date(r.created_at).toLocaleDateString(tag)}</dd>
                 </dl>
-                {r.received_at && <p className="todo-got" data-testid="todo-got">✓ {T.gotIt(r.received_file ?? "", new Date(r.received_at).toLocaleDateString(tag))}</p>}
+                {got.some(Boolean) && <p className="todo-got" data-testid="todo-got">✓ {T.gotIt([...new Set(got.filter(Boolean).map((x) => x!.file))].join(", "),
+                  new Date(got.filter(Boolean).map((x) => x!.at).sort().pop()!).toLocaleDateString(tag))}</p>}
                 <div className="todo-assign">{T.assignedTo}<span className="todo-line" />{T.doneOn}<span className="todo-line short" /></div>
                 <div className="row tight wrap no-print">
-                  {r.mpn && <a className="btn btn-small" href={`https://www.google.com/search?q=${q}`} target="_blank" rel="noreferrer">{T.searchWeb}</a>}
+                  {mpn && <a className="btn btn-small" href={`https://www.google.com/search?q=${q}`} target="_blank" rel="noreferrer">{T.searchWeb}</a>}
                   {canEdit ? <OpenTodoUpload label={T.uploadOn} /> : <Link className="btn btn-small" href={`/projects/${projectId}/inputs`}>{T.uploadOn}</Link>}
-                  {canEdit && <form action={setFileTask.bind(null, projectId, r.id, "done")}><SubmitButton variant={r.received_at ? "go" : "secondary"}>{T.done}</SubmitButton></form>}
-                  {canEdit && <form action={setFileTask.bind(null, projectId, r.id, "not_needed")}><SubmitButton variant="secondary">{T.notNeeded}</SubmitButton></form>}
-                  {r.status === "open" && (
-                    <details className="todo-ask">
-                      <summary className="btn btn-small btn-secondary">{T.askQuestion}</summary>
-                      <form action={askAboutItem.bind(null, projectId, r.id)} className="todo-ask-form">
-                        <textarea name="message" rows={3} required placeholder={T.todoAskPlaceholder} aria-label={T.askQuestion} />
-                        <SubmitButton>{T.askSend}</SubmitButton>
-                        <span className="small muted">{T.askHint}</span>
-                      </form>
-                    </details>
-                  )}
+                  {canEdit && <form action={setFileTasks.bind(null, projectId, ids, "done")}><SubmitButton variant={all ? "go" : "secondary"}>{T.done}</SubmitButton></form>}
+                  {canEdit && <form action={setFileTasks.bind(null, projectId, ids, "not_needed")}><SubmitButton variant="secondary">{T.notNeeded}</SubmitButton></form>}
+                  <details className="todo-ask">
+                    <summary className="btn btn-small btn-secondary">{T.askQuestion}</summary>
+                    <form action={askAboutItem.bind(null, projectId, r.id)} className="todo-ask-form">
+                      <textarea name="message" rows={3} required placeholder={T.todoAskPlaceholder} aria-label={T.askQuestion} />
+                      <SubmitButton>{T.askSend}</SubmitButton>
+                      <span className="small muted">{T.askHint}</span>
+                    </form>
+                  </details>
                 </div>
               </div>
             </li>

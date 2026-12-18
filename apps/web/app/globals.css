@@ -967,3 +967,5 @@ main.plan-overview { max-width: 1400px; display: grid; grid-template-columns: mi
 .todo-ask-form { display: grid; gap: 6px; margin-top: 8px; min-width: min(420px, 80vw); }
 .todo-ask-form textarea { width: 100%; }
 @media print { .todo-ask { display: none; } }
+.todo-same { margin: 4px 0 8px; }
+.todo-same ul { margin: 2px 0 0 4px; }

@@ -17,6 +17,18 @@ export async function setFileTask(projectId: string, id: string, status: "open" 
   redirect(`${path}#item-${id}`);
 }
 
+/** Done or Not needed on a card that gathers several requests for the same part: all of them close together. */
+export async function setFileTasks(projectId: string, ids: string, status: "done" | "not_needed") {
+  const path = `/projects/${projectId}/todo`;
+  const list = ids.split(",").filter(Boolean);
+  const { supabase } = await requireUser();
+  const { error } = await supabase.from("owner_file_tasks").update({ status, closed_at: new Date().toISOString() })
+    .in("id", list).eq("project_id", projectId);
+  if (error) fail(path, error);
+  revalidatePath(`/projects/${projectId}`, "layout");
+  redirect(path);
+}
+
 /** "Look up at Mouser, DigiKey and Nexar": every open item's part checked at the distributors, datasheets fetched where allowed. */
 export async function researchParts(projectId: string) {
   const path = `/projects/${projectId}/todo`;
