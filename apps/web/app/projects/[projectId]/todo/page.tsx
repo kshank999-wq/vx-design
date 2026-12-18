@@ -26,6 +26,10 @@ const SEARCH: Record<string, string> = { datasheet: "datasheet pdf", "3d_model":
  * own card with what to get, why, where, and who it is assigned to; the page prints as a dated checklist headed with the
  * project and the plan in use, to hand out to people.
  */
+function money(v: number, currency: string): string {
+  try { return new Intl.NumberFormat("en-US", { style: "currency", currency, maximumFractionDigits: v < 1 ? 4 : 2 }).format(v); } catch { return `${v} ${currency}`; }
+}
+
 export default async function TodoPage({ params, searchParams }: {
   params: Promise<{ projectId: string }>; searchParams: Promise<{ error?: string; notice?: string }>;
 }) {
@@ -113,11 +117,14 @@ export default async function TodoPage({ params, searchParams }: {
                         {rs.found.map((f) => <li key={f.provider}><strong>{f.provider}</strong>: <span className="mono">{f.mpn}</span>{f.manufacturer ? ` · ${f.manufacturer}` : ""}{f.lifecycle !== "active" && f.lifecycle !== "unknown" ? ` · ${f.lifecycle}` : ""}
                           {f.productUrl && <> · <a href={f.productUrl} target="_blank" rel="noreferrer">{T.productPage} ↗</a></>}
                           {f.datasheetUrl && <> · <a href={f.datasheetUrl} target="_blank" rel="noreferrer">{T.datasheetLink} ↗</a></>}
-                          {f.has3d && <> · {f.cadUrl ? <a href={f.cadUrl} target="_blank" rel="noreferrer">{T.model3d} ↗</a> : `${T.model3d} ✓`}</>}</li>)}
+                          {f.has3d && <> · {f.cadUrl ? <a href={f.cadUrl} target="_blank" rel="noreferrer">{T.model3d} ↗</a> : `${T.model3d} ✓`}</>}
+                          {f.price && f.price.at1 != null && <div className="small" data-testid="todo-price">{T.price(
+                            (f.price.stock ?? 0).toLocaleString(tag), money(f.price.at1, f.price.currency), f.price.at100 != null ? money(f.price.at100, f.price.currency) : "", f.price.sku ?? "")}</div>}</li>)}
                         {rs.notFoundAt.length > 0 && <li className="muted small">{T.notAt(rs.notFoundAt.join(", "))}</li>}
                       </ul>}
                       {rs.datasheet === "saved" && <div className="small">{T.sheetSaved(rs.savedFile ?? "")}</div>}
-                      {r.kind === "3d_model" && rs.found.length > 0 && !rs.found.some((f) => f.cadUrl) && <div className="small muted">{T.cadHint}</div>}
+                      {rs.kicadModel && <div className="small" data-testid="todo-kicad-model">{T.kicadModel(rs.kicadModel.footprint)}</div>}
+                      {r.kind === "3d_model" && !rs.kicadModel && rs.found.length > 0 && !rs.found.some((f) => f.cadUrl) && <div className="small muted">{T.cadHint}</div>}
                     </dd></>;
                   })()}
                   <dt>{T.added}</dt><dd>{new Date(r.created_at).toLocaleDateString(tag)}</dd>

@@ -3,18 +3,33 @@ import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { matchIdentity, type PartRecord } from "@vx/integrations";
 import { configured } from "@/lib/part-lookup";
+import { kicadModelFor, mpnCore, type KicadModel } from "@/lib/kicad-models";
 import { POLICIES, uploadProblem } from "@/lib/uploads";
 
 /** One distributor's answer for a To do item's part. */
 export interface Found {
   provider: string; mpn: string; manufacturer: string; description: string | null; lifecycle: string;
   datasheetUrl: string | null; productUrl: string | null; has3d: boolean; cadUrl: string | null;
+  package?: string | null;
+  /** The distributor's own offer with the most stock: price for 1 and 100 pieces, stock, its order number. */
+  price?: { sku: string | null; stock: number | null; currency: string; at1: number | null; at100: number | null; moq: number | null } | null;
 }
 /** What the distributors said, kept on the item and shown on the To do page. */
 export interface Research {
   found: Found[]; notFoundAt: string[]; errors: string[];
   /** "saved": the datasheet was fetched and attached to the part (the item ticks off); "link": only a link; "none". */
   datasheet: "saved" | "link" | "none"; savedFile?: string;
+  /** KiCad 10 ships a 3D model for this part (its footprint): a 3D-model item needs no download and is ticked off. */
+  kicadModel?: KicadModel | null;
+}
+
+const unitAt = (prices: { quantity: number; unitPrice: number }[], q: number) =>
+  [...prices].sort((a, b) => a.quantity - b.quantity).filter((p) => p.quantity <= q).pop()?.unitPrice ?? null;
+
+function priceOf(hit: PartRecord): Found["price"] {
+  const o = [...hit.offers].filter((x) => x.prices.length).sort((a, b) => (b.stock ?? 0) - (a.stock ?? 0))[0];
+  return o ? { sku: o.sku ?? null, stock: o.stock ?? null, currency: o.currency, at1: unitAt(o.prices, 1) ?? o.prices[0]?.unitPrice ?? null,
+               at100: unitAt(o.prices, 100), moq: o.moq ?? null } : null;
 }
 
 const PDF_LIMIT = 25 * 1048576;
@@ -53,12 +68,20 @@ async function askDistributors(mpn: string, manufacturer: string | null): Promis
   const found: Found[] = [], notFoundAt: string[] = [], errors: string[] = [];
   await Promise.all(configured().map(async (p) => {
     try {
-      const hits: PartRecord[] = await p.searchMpn(mpn, manufacturer);
-      const hit = hits.find((r) => matchIdentity({ mpn }, r) !== "different");
+      let hits: PartRecord[] = await p.searchMpn(mpn, manufacturer);
+      let hit = hits.find((r) => matchIdentity({ mpn }, r) !== "different");
+      // Ordering codes in brackets ("(LF)(SN)", "(55)") can stop a search: asked again without them, and taken when the
+      // distributor's number is the same part with or without those codes.
+      const core = mpnCore(mpn);
+      if (!hit && core !== mpn.trim().toUpperCase()) {
+        hits = await p.searchMpn(core, manufacturer);
+        const bare = (x: string) => mpnCore(x).replace(/[^A-Z0-9]/gi, "").toUpperCase();
+        hit = hits.find((r) => bare(r.mpn) === bare(mpn)) ?? hits.find((r) => matchIdentity({ mpn: core }, r) !== "different");
+      }
       if (!hit) { notFoundAt.push(p.label); return; }
       found.push({ provider: p.label, mpn: hit.mpn, manufacturer: hit.manufacturer, description: hit.description, lifecycle: hit.lifecycle,
                    datasheetUrl: hit.datasheetUrl, productUrl: hit.productUrl ?? hit.offers.find((o) => o.url)?.url ?? null,
-                   has3d: !!hit.cad?.has3dModel, cadUrl: hit.cad?.downloadUrl ?? null });
+                   has3d: !!hit.cad?.has3dModel, cadUrl: hit.cad?.downloadUrl ?? null, package: hit.package, price: priceOf(hit) });
     } catch (e) {
       errors.push(`${p.label}: ${(e as Error).message.slice(0, 160)}`);
     }
@@ -71,8 +94,8 @@ async function askDistributors(mpn: string, manufacturer: string | null): Promis
  * part exists under that number, its datasheet and product pages, and whether a 3D model is published. A datasheet the
  * item asks for is fetched and attached to its part when the maker's site allows it, so the item ticks itself off.
  */
-export async function researchFileTasks(supabase: SupabaseClient, projectId: string): Promise<{ items: number; saved: number; notFound: string[]; errors: string[] }> {
-  if (!configured().length) return { items: 0, saved: 0, notFound: [], errors: ["No distributor is set up on this server."] };
+export async function researchFileTasks(supabase: SupabaseClient, projectId: string): Promise<{ items: number; saved: number; kicad: string[]; notFound: string[]; errors: string[] }> {
+  if (!configured().length) return { items: 0, saved: 0, kicad: [], notFound: [], errors: ["No distributor is set up on this server."] };
   const { data: rows } = await supabase.from("owner_file_tasks").select("id, kind, mpn, manufacturer").eq("project_id", projectId)
     .eq("status", "open").not("mpn", "is", null).order("created_at").limit(40);
   const items = rows ?? [];
@@ -97,12 +120,19 @@ export async function researchFileTasks(supabase: SupabaseClient, projectId: str
           }
         }
       }
+      if (items.some((x) => x.mpn === mpn && x.kind === "3d_model")) {
+        const f = r.found.find((x) => x.package || x.description);
+        r.kicadModel = await kicadModelFor(mpn, item.manufacturer ?? r.found[0]?.manufacturer ?? null, { package: f?.package, description: f?.description });
+      }
       byMpn.set(mpn, r);
     }
   };
   await Promise.all([work(), work(), work(), work()]);
   const now = new Date().toISOString();
-  await Promise.all(items.map((it) => supabase.from("owner_file_tasks").update({ research: byMpn.get(it.mpn as string) ?? null, researched_at: now })
+  // A 3D model KiCad already ships is no download for the owner: the item is ticked off.
+  const covered = items.filter((it) => it.kind === "3d_model" && byMpn.get(it.mpn as string)?.kicadModel);
+  await Promise.all(items.map((it) => supabase.from("owner_file_tasks").update({ research: byMpn.get(it.mpn as string) ?? null, researched_at: now,
+      ...(covered.includes(it) ? { status: "done", closed_at: now } : {}) })
     .eq("id", it.id).eq("project_id", projectId)));
-  return { items: items.length, saved, notFound, errors: [...new Set(errors)].slice(0, 6) };
+  return { items: items.length, saved, kicad: covered.map((it) => it.mpn as string), notFound, errors: [...new Set(errors)].slice(0, 6) };
 }

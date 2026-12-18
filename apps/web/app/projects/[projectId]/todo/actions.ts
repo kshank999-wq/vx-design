@@ -26,6 +26,7 @@ export async function researchParts(projectId: string) {
   revalidatePath(`/projects/${projectId}`, "layout");
   const msg = [`Looked up ${r.items} item(s) at the distributors.`,
     r.saved ? `${r.saved} datasheet(s) fetched and attached to their parts.` : "",
+    r.kicad.length ? `${r.kicad.length} 3D model(s) already come with KiCad, so they were ticked off: ${r.kicad.join(", ")}.` : "",
     r.notFound.length ? `Not found at any distributor (check the part number): ${r.notFound.join(", ")}.` : "",
     r.errors.length ? `Some lookups failed: ${r.errors.join(" | ")}` : ""].filter(Boolean).join(" ");
   redirect(`${path}?notice=${encodeURIComponent(msg)}`);
